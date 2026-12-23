@@ -1,0 +1,67 @@
+##plural 0
+STR_NAME_FREIGHT        :{YELLOW}Freight contract: {CARGO_LIST}
+STR_NAME_TOWN           :{YELLOW}Boom town: {TOWN}
+STR_NAME_LINK           :{YELLOW}Join the dots: {TOWN}
+STR_NAME_HEARTS         :{YELLOW}Winning hearts around {TOWN}
+STR_NAME_FORTUNE        :{YELLOW}Fortune
+
+STR_BRIEF_FREIGHT       :Industry is crying out for {CARGO_LIST}. Deliver as much as you can, to any industry that accepts it. The map has {NUM} suitable suppl{P "ier" "iers"} right now, and the targets are based on what the best {NUM} can produce.
+STR_BRIEF_TOWN          :{TOWN} has {COMMA} residents and big ambitions. Towns grow fastest with five or more busy stations, so give the place buses, trains and whatever else it takes.
+STR_BRIEF_LINK          :{TOWN} wants to be the heart of a passenger network. Link {NUM} towns to it, directly or by changing along the way, and bring {COMMA} passengers into each one. A town only counts while your vehicles still have orders that link it to {TOWN}.
+STR_BRIEF_HEARTS        :{NUM} councils around {TOWN} are deciding whether they like you. Win over as many as you can: a council counts while its rating of you is at least {STRING}. Good service helps; bulldozing trees and houses does not.
+STR_BRIEF_FORTUNE       :Forget the timetable, show us the money. Build up your company value, and clear your whole loan: a medal only counts when you owe the bank nothing.
+STR_RATING_EXCELLENT    :Excellent
+STR_RATING_OUTSTANDING  :Outstanding
+
+STR_TIER_BRONZE         :Bronze
+STR_TIER_SILVER         :Silver
+STR_TIER_GOLD           :Gold
+STR_GOAL_1              :{STRING}: {STRING1}
+STR_GOAL_2              :{STRING}: {STRING2}
+STR_T_FREIGHT           :deliver {CARGO_LONG}
+STR_T_TOWN              :grow {TOWN} to {COMMA} residents
+STR_T_LINK              :link {NUM} town{P "" s} to {TOWN}
+STR_T_HEARTS            :win over {NUM} council{P "" s}
+STR_T_FORTUNE           :be worth {CURRENCY_LONG} with no loan
+STR_P_NUM               :{COMMA} of {COMMA}
+STR_P_MONEY             :{CURRENCY_LONG}
+STR_P_MONEY_LOAN        :{CURRENCY_LONG}, but {CURRENCY_LONG} owed
+STR_P_DONE              :Won!
+STR_P_MISSED            :Missed
+STR_G_DEADLINE          :Deadline: {DATE_LONG}
+STR_P_MONTHS            :{NUM} month{P "" s} left
+STR_P_OVER              :Finished
+STR_G_LINK_TOWN         :Link {TOWN}
+STR_P_LINK_NO           :Not linked, {COMMA} of {COMMA} passengers
+STR_P_LINK_YES          :Linked, {COMMA} of {COMMA} passengers
+STR_G_HEARTS_TOWN       :Win over {TOWN}
+STR_P_RATING            :{NUM}% of the way
+STR_P_RATING_NONE       :No service yet
+
+STR_OFFER_TITLE         :Choose your challenge
+STR_OFFER_INTRO         :Three contracts are on your desk. The clock starts when you accept one, and you'll have {NUM} years. Difficulty: {STRING}.
+STR_OFFER_BUTTON        :Accept this challenge
+STR_OFFER_REROLL        :Show me three different ones
+STR_DIFF_1              :Easy
+STR_DIFF_2              :Medium
+STR_DIFF_3              :Hard
+STR_DIFF_4              :Expert
+
+STR_TWIST_AIR           :Twist: Grounded. No aircraft are for sale.
+STR_TWIST_LOAN          :Twist: Shoestring. The bank will lend you no more than {CURRENCY_LONG}.
+STR_TWIST_FROSTY        :Twist: Frosty councils. Every town starts out thinking poorly of you.
+
+STR_PAGE_DEADLINE       :You have until {DATE_LONG}. Win gold and the challenge ends early.
+STR_PAGE_MEDALS         :Your targets (click one to see your progress):
+STR_PAGE_PLACES         :Places to look at:
+STR_PLACE_INDUSTRY      :{INDUSTRY}
+STR_PLACE_TOWN          :{TOWN}
+
+STR_MEDAL_NEWS          :{STRING} medal for {COMPANY}!
+STR_MEDAL_POPUP         :{STRING} medal won, with {NUM} month{P "" s} to spare. Keep going for {STRING}!
+STR_GOLD_POPUP          :Gold! Challenge complete with {NUM} month{P "" s} to spare. You can carry on playing for as long as you like.
+STR_END_MEDAL           :Time's up. You finish with a {STRING} medal. You can carry on playing for as long as you like.
+STR_END_NONE            :Time's up, and no medal this time. You can carry on playing, or start a new map and try again.
+STR_RESULT_TITLE        :Result
+STR_NO_CHALLENGE        :This map has too few towns or industries to build a challenge. Try a larger map or more towns.
+STR_EMPTY               :

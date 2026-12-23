@@ -66,6 +66,8 @@
 
 #include "table/strings.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 /** @{
@@ -1117,6 +1119,18 @@ void CallVehicleTicks()
 }
 
 /**
+ * Should this vehicle be shown, given what this client is looking at?
+ * @param v The vehicle.
+ * @return False for vehicles in the ground, or for all others when looking below the ground.
+ */
+static bool IsVehicleOnVisibleLayer(const Vehicle *v)
+{
+	const bool cutaway = IsLayerViewActive() && _layer_view < GetTileZ(SurfaceTile(v->tile));
+	if (IsLayerTile(v->tile)) return cutaway || IsLayerTileExposed(v->tile);
+	return !cutaway || v->type == VehicleType::Aircraft;
+}
+
+/**
  * Add vehicle sprite for drawing to the screen.
  * @param v Vehicle to draw.
  */
@@ -1188,7 +1202,7 @@ void ViewportAddVehicles(DrawPixelInfo *dpi)
 
 			while (v != nullptr) {
 
-				if (!v->vehstatus.Test(VehState::Hidden) &&
+				if (!v->vehstatus.Test(VehState::Hidden) && IsVehicleOnVisibleLayer(v) &&
 					l <= v->coord.right + xb &&
 					t <= v->coord.bottom + yb &&
 					r >= v->coord.left - xb &&
@@ -1825,6 +1839,15 @@ GetNewVehiclePosResult GetNewVehiclePos(const Vehicle *v)
 	gp.y = y;
 	gp.old_tile = v->tile;
 	gp.new_tile = TileVirtXY(x, y);
+	if (Map::HasLayers() && v->type == VehicleType::Train && Train::From(v)->track != Track::Wormhole) {
+		/* The position does not tell on which layer we are, so follow the track instead. */
+		if (gp.new_tile == SurfaceTile(v->tile)) {
+			gp.new_tile = v->tile;
+		} else {
+			DiagDirection dir = DiagdirBetweenTiles(v->tile, gp.new_tile);
+			if (IsValidDiagDirection(dir)) gp.new_tile = TrackStep(v->tile, dir);
+		}
+	}
 	return gp;
 }
 
@@ -2838,6 +2861,7 @@ enum class VisualEffectSpawnModel : uint8_t {
 void Vehicle::ShowVisualEffect() const
 {
 	assert(this->IsPrimaryVehicle());
+	if (IsLayerTile(this->tile)) return; // Smoke does not know about layers.
 	bool sound = false;
 
 	/* Do not show any smoke when:

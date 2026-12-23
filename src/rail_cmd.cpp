@@ -37,6 +37,8 @@
 #include "table/railtypes.h"
 #include "table/track_land.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 /** Helper type for lists/vectors of trains */
@@ -444,6 +446,7 @@ CommandCost CmdBuildSingleRail(DoCommandFlags flags, TileIndex tile, RailType ra
 			if (ret.Succeeded()) ret = EnsureNoTrainOnTrack(tile, track);
 			if (ret.Failed()) return ret;
 
+			if (IsLayerRamp(tile)) return CommandCost(STR_ERROR_IMPOSSIBLE_TRACK_COMBINATION);
 			ret = CheckRailSlope(tileh, trackbit, GetTrackBits(tile), tile);
 			if (ret.Failed()) return ret;
 			cost.AddCost(ret.GetCost());
@@ -583,6 +586,7 @@ CommandCost CmdBuildSingleRail(DoCommandFlags flags, TileIndex tile, RailType ra
 
 			if (flags.Test(DoCommandFlag::Execute)) {
 				MakeRailNormal(tile, _current_company, trackbit, railtype);
+				if (IsLayerTile(tile)) SetRailGroundType(tile, RailGroundType::Barren);
 				if (water_ground) {
 					SetRailGroundType(tile, RailGroundType::HalfTileWater);
 					if (IsPossibleDockingTile(tile)) CheckForDockingTile(tile);
@@ -887,7 +891,7 @@ static CommandCost CmdRailTrackHelper(DoCommandFlags flags, TileIndex tile, Tile
 	CommandCost total_cost(ExpensesType::Construction);
 
 	if ((!remove && !ValParamRailType(railtype)) || !ValParamTrackOrientation(track)) return CMD_ERROR;
-	if (end_tile >= Map::Size() || tile >= Map::Size()) return CMD_ERROR;
+	if (end_tile >= Map::TotalSize() || tile >= Map::TotalSize()) return CMD_ERROR;
 
 	Trackdir trackdir = TrackToTrackdir(track);
 
@@ -1278,7 +1282,7 @@ static CommandCost CmdSignalTrackHelper(DoCommandFlags flags, TileIndex tile, Ti
 {
 	CommandCost total_cost(ExpensesType::Construction);
 
-	if (end_tile >= Map::Size() || !ValParamTrackOrientation(track)) return CMD_ERROR;
+	if (end_tile >= Map::TotalSize() || !ValParamTrackOrientation(track)) return CMD_ERROR;
 	if (signal_density == 0 || signal_density > 20) return CMD_ERROR;
 	if (!remove && (sigtype >= SignalType::End || sigvar >= SignalVariant::End)) return CMD_ERROR;
 
@@ -1503,7 +1507,7 @@ CommandCost CmdRemoveSingleSignal(DoCommandFlags flags, TileIndex tile, Track tr
 			for (int i = 0; v == nullptr && i < 2; i++, td = ReverseTrackdir(td)) {
 				/* Only test the active signal side. */
 				if (!HasSignalOnTrackdir(tile, ReverseTrackdir(td))) continue;
-				TileIndex next = TileAddByDiagDir(tile, TrackdirToExitdir(td));
+				TileIndex next = TrackStep(tile, TrackdirToExitdir(td));
 				TrackBits tracks = TrackdirBitsToTrackBits(TrackdirReachesTrackdirs(td));
 				if (HasReservedTracks(next, tracks)) {
 					v = GetTrainForReservation(next, TrackBitsToTrack(GetReservedTrackbits(next) & tracks));
@@ -1563,7 +1567,7 @@ CommandCost CmdConvertRail(DoCommandFlags flags, TileIndex tile, TileIndex area_
 	TileIndex area_end = tile;
 
 	if (!ValParamRailType(totype)) return CMD_ERROR;
-	if (area_start >= Map::Size()) return CMD_ERROR;
+	if (area_start >= Map::TotalSize()) return CMD_ERROR;
 
 	TrainList affected_trains;
 

@@ -70,6 +70,8 @@
 
 #include "table/strings.h"
 
+#include "../layer_map.h"
+
 #include "../safeguards.h"
 
 extern Company *DoStartupNewCompany(bool is_ai, CompanyID company = CompanyID::Invalid());
@@ -993,7 +995,10 @@ bool AfterLoadGame()
 
 			default: break;
 		}
+	}	for (BaseStation *bst : BaseStation::Iterate()) {
+		if (IsLayerTile(bst->train_station.tile)) bst->spread.Add(bst->train_station);
 	}
+
 
 	/* In version 6.1 we put the town index in the map-array. To do this, we need
 	 *  to use m2 (16bit big), so we need to clean m2, and that is where this is

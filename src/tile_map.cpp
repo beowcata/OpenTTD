@@ -9,6 +9,8 @@
 
 #include "stdafx.h"
 #include "tile_map.h"
+#include "layer_map.h"
+#include "slope_func.h"
 
 #include "safeguards.h"
 
@@ -54,6 +56,8 @@ static std::tuple<Slope, int> GetTileSlopeGivenHeight(int hnorth, int hwest, int
  */
 std::tuple<Slope, int> GetTileSlopeZ(TileIndex tile)
 {
+	if (IsLayerTile(tile)) return {IsLayerRamp(tile) ? InclinedSlope(GetLayerRampDirection(tile)) : SLOPE_FLAT, LayerHeight(tile)};
+
 	uint x1 = TileX(tile);
 	uint y1 = TileY(tile);
 	uint x2 = std::min(x1 + 1, Map::MaxX());
@@ -93,6 +97,12 @@ std::tuple<Slope, int> GetTilePixelSlopeOutsideMap(int x, int y)
  */
 bool IsTileFlat(TileIndex tile, int *h)
 {
+	if (IsLayerTile(tile)) {
+		if (IsLayerRamp(tile)) return false;
+		if (h != nullptr) *h = LayerHeight(tile);
+		return true;
+	}
+
 	uint x1 = TileX(tile);
 	uint y1 = TileY(tile);
 	uint x2 = std::min(x1 + 1, Map::MaxX());
@@ -114,6 +124,8 @@ bool IsTileFlat(TileIndex tile, int *h)
  */
 int GetTileZ(TileIndex tile)
 {
+	if (IsLayerTile(tile)) return LayerHeight(tile);
+
 	uint x1 = TileX(tile);
 	uint y1 = TileY(tile);
 	uint x2 = std::min(x1 + 1, Map::MaxX());
@@ -134,6 +146,8 @@ int GetTileZ(TileIndex tile)
  */
 int GetTileMaxZ(TileIndex t)
 {
+	if (IsLayerTile(t)) return LayerHeight(t) + (IsLayerRamp(t) ? 1 : 0);
+
 	uint x1 = TileX(t);
 	uint y1 = TileY(t);
 	uint x2 = std::min(x1 + 1, Map::MaxX());

@@ -43,6 +43,11 @@
 #include "table/sprites.h"
 #include "table/strings.h"
 
+#include "layer_map.h"
+#include "strings_func.h"
+#include "error.h"
+#include "landscape.h"
+
 #include "safeguards.h"
 
 /**
@@ -203,6 +208,9 @@ enum GlobalHotKeys : int32_t {
 	GHK_CHAT_SERVER,
 	GHK_CLOSE_NEWS,
 	GHK_CLOSE_ERROR,
+	GHK_LAYER_DOWN,
+	GHK_LAYER_UP,
+	GHK_LAYER_OFF,
 };
 
 struct MainWindow : Window
@@ -251,6 +259,9 @@ struct MainWindow : Window
 	void OnPaint() override
 	{
 		this->DrawWidgets();
+		if (_game_mode != GameMode::Menu && IsLayerViewActive()) {
+			DrawString(ScaleGUITrad(10), this->width - 1, ScaleGUITrad(40), GetString(STR_LAYER_VIEW, _layer_view), TextColour::White);
+		}
 		if (_game_mode == GameMode::Menu) {
 			static const std::initializer_list<SpriteID> title_sprites = {SPR_OTTD_O, SPR_OTTD_P, SPR_OTTD_E, SPR_OTTD_N, SPR_OTTD_T, SPR_OTTD_T, SPR_OTTD_D};
 			uint letter_spacing = ScaleGUITrad(10);
@@ -332,6 +343,22 @@ struct MainWindow : Window
 			case GHK_DELETE_NONVITAL_WINDOWS: CloseAllNonVitalWindows(); break;
 			case GHK_DELETE_ALL_MESSAGES: DeleteAllMessages(); break;
 			case GHK_REFRESH_SCREEN: MarkWholeScreenDirty(); break;
+
+			case GHK_LAYER_DOWN:
+			case GHK_LAYER_UP: {
+				int step = hotkey == GHK_LAYER_UP ? 1 : -1;
+				if (IsLayerViewActive()) {
+					SetLayerView(_layer_view + step);
+				} else {
+					/* Start from the ground in the middle of the screen. */
+					const Viewport &vp = *this->viewport;
+					Point pt = TranslateXYToTileCoord(vp, vp.left + vp.width / 2, vp.top + vp.height / 2);
+					if (pt.x != -1) SetLayerView(TileHeight(TileVirtXY(pt.x, pt.y)) + step);
+				}
+				break;
+			}
+
+			case GHK_LAYER_OFF: SetLayerView(LAYER_VIEW_OFF); break;
 
 			case GHK_CRASH: // Crash the game
 				*(volatile uint8_t *)nullptr = 0;
@@ -517,6 +544,9 @@ struct MainWindow : Window
 		Hotkey({WKC_CTRL | WKC_SHIFT | WKC_RETURN, WKC_CTRL | WKC_SHIFT | 'T'}, "chat_server", GHK_CHAT_SERVER),
 		Hotkey(WKC_SPACE, "close_news", GHK_CLOSE_NEWS),
 		Hotkey(WKC_SPACE, "close_error", GHK_CLOSE_ERROR),
+		Hotkey(WKC_L_BRACKET, "layer_down", GHK_LAYER_DOWN),
+		Hotkey(WKC_R_BRACKET, "layer_up", GHK_LAYER_UP),
+		Hotkey(WKC_BACKSLASH, "layer_off", GHK_LAYER_OFF),
 	}};
 };
 

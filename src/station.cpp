@@ -472,18 +472,25 @@ void Station::RecomputeCatchment(bool no_clear_nearby_lists)
 		return;
 	}
 
-	this->catchment_tiles.Initialize(TileArea{this->spread}.Expand(this->GetCatchmentRadius()));
+	/* Whatever level the platforms are on, they serve what is on the surface. */
+	TileArea surface_spread = this->spread;
+	surface_spread.tile = SurfaceTile(surface_spread.tile);
+	this->catchment_tiles.Initialize(TileArea{surface_spread}.Expand(this->GetCatchmentRadius()));
 
 	/* Loop finding all station tiles */
-	for (TileIndex tile : this->spread) {
-		if (!IsTileType(tile, TileType::Station) || GetStationIndex(tile) != this->index) continue;
+	auto add_catchment = [this](TileIndex tile) {
+		if (!IsTileType(tile, TileType::Station) || GetStationIndex(tile) != this->index) return;
 
 		uint r = GetTileCatchmentRadius(tile, this);
-		if (r == CA_NONE) continue;
+		if (r == CA_NONE) return;
 
 		/* This tile sub-loop doesn't need to test any tiles, they are simply added to the catchment set. */
-		TileArea ta2 = TileArea(tile, 1, 1).Expand(r);
+		TileArea ta2 = TileArea(SurfaceTile(tile), 1, 1).Expand(r);
 		for (TileIndex tile2 : ta2) this->catchment_tiles.Add(tile2);
+	};
+	for (TileIndex tile : surface_spread) add_catchment(tile);
+	if (IsLayerTile(this->train_station.tile)) {
+		for (TileIndex tile : this->train_station) add_catchment(tile);
 	}
 
 	/* Search catchment tiles for towns and industries */

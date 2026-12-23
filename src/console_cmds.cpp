@@ -3000,6 +3000,8 @@ void IConsoleStdLibRegister()
 	IConsole::CmdRegister("restart",                 ConRestart);
 	IConsole::CmdRegister("reload",                  ConReload);
 	IConsole::CmdRegister("getseed",                 ConGetSeed);
+	extern void RegisterLayerConsoleCommands();
+	RegisterLayerConsoleCommands();
 	IConsole::CmdRegister("getdate",                 ConGetDate);
 	IConsole::CmdRegister("getsysdate",              ConGetSysDate);
 	IConsole::CmdRegister("quit",                    ConExit);

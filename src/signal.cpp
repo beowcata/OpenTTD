@@ -18,6 +18,8 @@
 
 #include "table/signal_data.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 
@@ -290,7 +292,7 @@ static SigFlags ExploreSegment(Owner owner)
 					if (enterdir == DiagDirection::Invalid) { // from 'inside' - train just entered or left the depot
 						if (!flags.Test(SigFlag::Train) && HasVehicleOnTile(tile, IsTrainAndNotInDepot)) flags.Set(SigFlag::Train);
 						exitdir = GetRailDepotDirection(tile);
-						tile += TileOffsByDiagDir(exitdir);
+						tile = TrackStep(tile, exitdir);
 						enterdir = ReverseDiagDir(exitdir);
 						break;
 					} else if (enterdir == GetRailDepotDirection(tile)) { // entered a depot
@@ -351,7 +353,7 @@ static SigFlags ExploreSegment(Owner owner)
 
 				for (DiagDirection dir : EnumRange(DiagDirection::End)) { // test all possible exit directions
 					if (dir != enterdir && tracks.Any(_enterdir_to_trackbits[dir])) { // any accessible track?
-						TileIndex newtile = tile + TileOffsByDiagDir(dir);  // new tile to check
+						TileIndex newtile = TrackStep(tile, dir);  // new tile to check
 						DiagDirection newdir = ReverseDiagDir(dir); // direction we are entering from
 						if (!MaybeAddToTodoSet(newtile, newdir, tile, dir)) return flags | SigFlag::Full;
 					}
@@ -367,7 +369,7 @@ static SigFlags ExploreSegment(Owner owner)
 				if (IsStationTileBlocked(tile)) continue; // 'eye-candy' station tile
 
 				if (!flags.Test(SigFlag::Train) && HasVehicleOnTile(tile, IsTrainAndNotInDepot)) flags.Set(SigFlag::Train);
-				tile += TileOffsByDiagDir(exitdir);
+				tile = TrackStep(tile, exitdir);
 				break;
 
 			case TileType::Road:
@@ -376,7 +378,7 @@ static SigFlags ExploreSegment(Owner owner)
 				if (DiagDirToAxis(enterdir) == GetCrossingRoadAxis(tile)) continue; // different axis
 
 				if (!flags.Test(SigFlag::Train) && HasVehicleOnTile(tile, IsTrainAndNotInDepot)) flags.Set(SigFlag::Train);
-				tile += TileOffsByDiagDir(exitdir);
+				tile = TrackStep(tile, exitdir);
 				break;
 
 			case TileType::TunnelBridge: {
@@ -388,7 +390,7 @@ static SigFlags ExploreSegment(Owner owner)
 					if (!flags.Test(SigFlag::Train) && HasVehicleOnTile(tile, IsTrainAndNotInDepot)) flags.Set(SigFlag::Train);
 					enterdir = dir;
 					exitdir = ReverseDiagDir(dir);
-					tile += TileOffsByDiagDir(exitdir); // just skip to next tile
+					tile = TrackStep(tile, exitdir); // just skip to next tile
 				} else { // NOT incoming from the wormhole!
 					if (ReverseDiagDir(enterdir) != dir) continue;
 					if (!flags.Test(SigFlag::Train) && HasVehicleOnTile(tile, IsTrainAndNotInDepot)) flags.Set(SigFlag::Train);
@@ -526,14 +528,14 @@ static SigSegState UpdateSignalsInBuffer(Owner owner)
 				if (TrackdirBitsToTrackBits(GetTileTrackStatus(tile, TransportType::Rail, RoadTramType::Invalid).trackdirs).Any(_enterdir_to_trackbits[dir])) {
 					/* only add to set when there is some 'interesting' track */
 					_tbdset.Add(tile, dir);
-					_tbdset.Add(tile + TileOffsByDiagDir(dir), ReverseDiagDir(dir));
+					_tbdset.Add(TrackStep(tile, dir), ReverseDiagDir(dir));
 					break;
 				}
 				[[fallthrough]];
 
 			default:
 				/* jump to next tile */
-				tile = tile + TileOffsByDiagDir(dir);
+				tile = TrackStep(tile, dir);
 				dir = ReverseDiagDir(dir);
 				if (TrackdirBitsToTrackBits(GetTileTrackStatus(tile, TransportType::Rail, RoadTramType::Invalid).trackdirs).Any(_enterdir_to_trackbits[dir])) {
 					_tbdset.Add(tile, dir);

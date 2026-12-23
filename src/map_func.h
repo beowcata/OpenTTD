@@ -51,8 +51,13 @@ private:
 		uint16_t m8 = 0; ///< General purpose
 	};
 
-	static std::unique_ptr<TileBase[]> base_tiles; ///< Pointer to the tile-array.
-	static std::unique_ptr<TileExtended[]> extended_tiles; ///< Pointer to the extended tile-array.
+	/** Deleter for memory that comes from calloc. */
+	struct FreeDeleter {
+		void operator()(void *ptr) const { free(ptr); }
+	};
+
+	static std::unique_ptr<TileBase[], FreeDeleter> base_tiles; ///< Pointer to the tile-array.
+	static std::unique_ptr<TileExtended[], FreeDeleter> extended_tiles; ///< Pointer to the extended tile-array.
 
 	TileIndex tile; ///< The tile to access the map data for.
 
@@ -229,6 +234,9 @@ private:
 	static uint size;      ///< The number of tiles on the map
 	static uint tile_mask; ///< _map_size - 1 (to mask the mapsize)
 
+	static uint num_layers; ///< Number of layers, including the surface.
+	static bool has_layers; ///< Whether anything has been built on a layer.
+
 	static uint initial_land_count; ///< Initial number of land tiles on the map.
 
 public:
@@ -281,6 +289,26 @@ public:
 	{
 		return Map::size;
 	}
+
+	/**
+	 * Get the number of tiles on all layers together, which is the limit for valid tile indices.
+	 * @return The number of tiles.
+	 */
+	[[debug_inline]] static inline uint TotalSize()
+	{
+		return Map::size * Map::num_layers;
+	}
+
+	static constexpr int LAYER_BASEMENT = 16; ///< Number of planes below sea level.
+
+	/** Has anything been built on a layer? @return False when only the surface matters. */
+	[[debug_inline]] static inline bool HasLayers() { return Map::has_layers; }
+	/** Start taking the layers into account. */
+	static inline void EnableLayers() { Map::has_layers = true; }
+	/** Get the height of the lowest plane. @return The height. */
+	static inline int MinLayerHeight() { return -LAYER_BASEMENT; }
+	/** Get the height of the highest plane. @return The height, below #MinLayerHeight when this map has no layers. */
+	static inline int MaxLayerHeight() { return static_cast<int>(Map::num_layers) - 2 - LAYER_BASEMENT; }
 
 	/**
 	 * Gets the maximum X coordinate within the map, including TileType::Void
@@ -364,6 +392,18 @@ public:
 	 * @return an iterable ensemble of all Tiles
 	 */
 	static IterateWrapper Iterate() { return IterateWrapper(); }
+
+	/** Iterable ensemble of all tiles on the layers, without the surface. */
+	struct IterateLayersWrapper {
+		Iterator begin() { return Iterator(TileIndex{Map::Size()}); }
+		Iterator end() { return Iterator(TileIndex{Map::HasLayers() ? Map::TotalSize() : Map::Size()}); }
+	};
+
+	/**
+	 * Returns an iterable ensemble of all tiles on the layers.
+	 * @return The ensemble, which is empty when nothing has been built on a layer.
+	 */
+	static IterateLayersWrapper IterateLayers() { return IterateLayersWrapper(); }
 };
 
 /**
@@ -428,7 +468,60 @@ TileIndex TileVirtXYClampedToMap(int x, int y);
  */
 [[debug_inline]] static inline uint TileY(TileIndex tile)
 {
-	return tile.base() >> Map::LogX();
+	return (tile.base() >> Map::LogX()) & Map::MaxY();
+}
+
+/**
+ * Is this tile on a layer below or above the surface?
+ * @param tile The tile.
+ * @return False for surface tiles and for INVALID_TILE.
+ */
+[[debug_inline]] static inline bool IsLayerTile(TileIndex tile)
+{
+	return tile.base() >= Map::Size() && tile.base() < Map::TotalSize();
+}
+
+/**
+ * Get the surface tile at the same position.
+ * @param tile The tile.
+ * @return The surface tile.
+ */
+[[debug_inline]] static inline TileIndex SurfaceTile(TileIndex tile)
+{
+	return Map::WrapToMap(tile);
+}
+
+/**
+ * Get the height of the plane that a layer tile is on.
+ * @param tile The layer tile.
+ * @return The height.
+ */
+[[debug_inline]] static inline int LayerHeight(TileIndex tile)
+{
+	return static_cast<int>(tile.base() >> (Map::LogX() + Map::LogY())) - 1 - Map::LAYER_BASEMENT;
+}
+
+/**
+ * Get the tile at the same position on the plane at the given height.
+ * @param tile Any tile at the position.
+ * @param height The height of the plane.
+ * @return The layer tile, or INVALID_TILE when there is no such plane.
+ */
+[[debug_inline]] static inline TileIndex LayerTile(TileIndex tile, int height)
+{
+	if (height < Map::MinLayerHeight() || height > Map::MaxLayerHeight()) return INVALID_TILE;
+	return TileIndex{(static_cast<uint>(height + 1 + Map::LAYER_BASEMENT) << (Map::LogX() + Map::LogY())) | Map::WrapToMap(tile).base()};
+}
+
+/**
+ * Move a surface tile to the layer of another tile.
+ * @param surface The surface tile giving the position.
+ * @param like The tile giving the layer.
+ * @return The tile.
+ */
+[[debug_inline]] static inline TileIndex OnSameLayer(TileIndex surface, TileIndex like)
+{
+	return TileIndex{surface.base() | (like.base() - Map::WrapToMap(like).base())};
 }
 
 /**
@@ -522,7 +615,7 @@ inline TileIndex AddTileIndexDiffCWrap(TileIndex tile, TileIndexDiffC diff)
 	int y = TileY(tile) + diff.y;
 	/* Negative value will become big positive value after cast */
 	if ((uint)x >= Map::SizeX() || (uint)y >= Map::SizeY()) return INVALID_TILE;
-	return TileXY(x, y);
+	return OnSameLayer(TileXY(x, y), tile);
 }
 
 /**

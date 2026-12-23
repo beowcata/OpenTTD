@@ -14,6 +14,7 @@
 #include "compat/map_sl_compat.h"
 
 #include "../map_func.h"
+#include "../tile_map.h"
 #include "../core/bitmath_func.hpp"
 #include "../fios.h"
 
@@ -327,6 +328,53 @@ struct MAP7ChunkHandler : ChunkHandler {
 	}
 };
 
+/** The tiles on the layers. Only the few that are in use are written, and nothing at all when there are none. */
+struct LAYRChunkHandler : ChunkHandler {
+	LAYRChunkHandler() : ChunkHandler("LAYR", ChunkType::Riff) {}
+
+	static constexpr size_t RECORD_SIZE = 16; ///< Tile index and all twelve bytes of map data.
+
+	void Load() const override
+	{
+		for (size_t left = SlGetFieldLength() / RECORD_SIZE; left != 0; left--) {
+			uint32_t index = 0;
+			for (int i = 0; i < 4; i++) index = index << 8 | SlReadByte();
+			std::array<uint8_t, 12> b;
+			for (auto &v : b) v = SlReadByte();
+			if (!IsLayerTile(TileIndex{index})) SlErrorCorrupt("Invalid layer tile");
+
+			Tile t(index);
+			t.type() = b[0];
+			t.height() = b[1];
+			t.m1() = b[2];
+			t.m2() = b[3] << 8 | b[4];
+			t.m3() = b[5];
+			t.m4() = b[6];
+			t.m5() = b[7];
+			t.m6() = b[8];
+			t.m7() = b[9];
+			t.m8() = b[10] << 8 | b[11];
+			Map::EnableLayers();
+		}
+	}
+
+	void Save() const override
+	{
+		size_t count = 0;
+		for (auto t : Map::IterateLayers()) {
+			if (!IsTileType(t, TileType::Clear)) count++;
+		}
+		SlSetLength(count * RECORD_SIZE);
+		for (Tile t : Map::IterateLayers()) {
+			if (IsTileType(t, TileType::Clear)) continue;
+			uint32_t index = static_cast<TileIndex>(t).base();
+			for (int i = 24; i >= 0; i -= 8) SlWriteByte(GB(index, i, 8));
+			for (uint8_t v : {t.type(), t.height(), t.m1(), static_cast<uint8_t>(t.m2() >> 8), static_cast<uint8_t>(t.m2()), t.m3(), t.m4(), t.m5(),
+					t.m6(), t.m7(), static_cast<uint8_t>(t.m8() >> 8), static_cast<uint8_t>(t.m8())}) SlWriteByte(v);
+		}
+	}
+};
+
 struct MAP8ChunkHandler : ChunkHandler {
 	MAP8ChunkHandler() : ChunkHandler("MAP8", ChunkType::Riff) {}
 
@@ -365,6 +413,7 @@ static const MAP5ChunkHandler MAP5;
 static const MAPEChunkHandler MAPE;
 static const MAP7ChunkHandler MAP7;
 static const MAP8ChunkHandler MAP8;
+static const LAYRChunkHandler LAYR;
 static const ChunkHandlerRef map_chunk_handlers[] = {
 	MAPS,
 	MAPT,
@@ -377,6 +426,7 @@ static const ChunkHandlerRef map_chunk_handlers[] = {
 	MAPE,
 	MAP7,
 	MAP8,
+	LAYR,
 };
 
 extern const ChunkHandlerTable _map_chunk_handlers(map_chunk_handlers);

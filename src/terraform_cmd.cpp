@@ -25,6 +25,8 @@
 
 #include "table/strings.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 /** Set of tiles. */
@@ -232,6 +234,9 @@ std::tuple<CommandCost, Money, TileIndex> CmdTerraformLand(DoCommandFlags flags,
 			if (z_N > z_min) tileh |= SLOPE_N;
 
 			if (pass == 0) {
+				CommandCost layers = CheckLayersForNewSurface(t, z_min, z_max);
+				if (layers.Failed()) return { layers, 0, t };
+
 				/* Check if bridge would take damage */
 				if (IsBridgeAbove(t)) {
 					int bridge_height = GetBridgeHeight(GetSouthernBridgeEnd(t));

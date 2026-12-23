@@ -24,11 +24,12 @@
  *
  * @param tile The tile to get the height from
  * @return the height of the tile
- * @pre tile < Map::Size()
+ * @pre tile < Map::TotalSize()
  */
 [[debug_inline]] static inline uint TileHeight(Tile tile)
 {
-	assert(tile < Map::Size());
+	assert(tile < Map::TotalSize());
+	if (IsLayerTile(tile)) return static_cast<uint>(std::max(0, LayerHeight(tile))); // The byte is used for ramps there.
 	return tile.height();
 }
 
@@ -51,12 +52,12 @@ inline uint TileHeightOutsideMap(int x, int y)
  *
  * @param tile The tile to change the height
  * @param height The new height value of the tile
- * @pre tile < Map::Size()
+ * @pre tile < Map::TotalSize()
  * @pre height <= MAX_TILE_HEIGHT
  */
 inline void SetTileHeight(Tile tile, uint height)
 {
-	assert(tile < Map::Size());
+	assert(tile < Map::TotalSize());
 	assert(height <= MAX_TILE_HEIGHT);
 	tile.height() = height;
 }
@@ -91,11 +92,11 @@ inline uint TilePixelHeightOutsideMap(int x, int y)
  *
  * @param tile The tile to get the TileType
  * @return The tiletype of the tile
- * @pre tile < Map::Size()
+ * @pre tile < Map::TotalSize()
  */
 [[debug_inline]] static inline TileType GetTileType(Tile tile)
 {
-	assert(tile < Map::Size());
+	assert(tile < Map::TotalSize());
 	return TileType(GB(tile.type(), 4, TILE_TYPE_BITS));
 }
 
@@ -104,11 +105,11 @@ inline uint TilePixelHeightOutsideMap(int x, int y)
  *
  * @param tile The tile to check
  * @return Whether the tile is in the interior of the map
- * @pre tile < Map::Size()
+ * @pre tile < Map::TotalSize()
  */
 inline bool IsInnerTile(Tile tile)
 {
-	assert(tile < Map::Size());
+	assert(tile < Map::TotalSize());
 
 	uint x = TileX(tile);
 	uint y = TileY(tile);
@@ -125,12 +126,12 @@ inline bool IsInnerTile(Tile tile)
  *
  * @param tile The tile to save the new type
  * @param type The type to save
- * @pre tile < Map::Size()
+ * @pre tile < Map::TotalSize()
  * @pre type TileType::Void <=> tile is on the south-east or south-west edge.
  */
 inline void SetTileType(Tile tile, TileType type)
 {
-	assert(tile < Map::Size());
+	assert(tile < Map::TotalSize());
 	/* VOID tiles (and no others) are exactly allowed at the lower left and right
 	 * edges of the map. If _settings_game.construction.freeform_edges is true,
 	 * the upper edges of the map are also VOID tiles. */
@@ -160,7 +161,7 @@ inline void SetTileType(Tile tile, TileType type)
  */
 inline bool IsValidTile(Tile tile)
 {
-	return tile < Map::Size() && !IsTileType(tile, TileType::Void);
+	return tile < Map::TotalSize() && !IsTileType(SurfaceTile(tile), TileType::Void);
 }
 
 /**
@@ -220,11 +221,11 @@ inline bool IsTileOwner(Tile tile, Owner owner)
  * Set the tropic zone
  * @param tile the tile to set the zone of
  * @param type the new type
- * @pre tile < Map::Size()
+ * @pre tile < Map::TotalSize()
  */
 inline void SetTropicZone(Tile tile, TropicZone type)
 {
-	assert(tile < Map::Size());
+	assert(tile < Map::TotalSize());
 	assert(!IsTileType(tile, TileType::Void) || type == TropicZone::Normal);
 	SB(tile.type(), 0, 2, to_underlying(type));
 }
@@ -232,12 +233,12 @@ inline void SetTropicZone(Tile tile, TropicZone type)
 /**
  * Get the tropic zone
  * @param tile the tile to get the zone of
- * @pre tile < Map::Size()
+ * @pre tile < Map::TotalSize()
  * @return the zone type
  */
 inline TropicZone GetTropicZone(Tile tile)
 {
-	assert(tile < Map::Size());
+	assert(tile < Map::TotalSize());
 	return static_cast<TropicZone>(GB(tile.type(), 0, 2));
 }
 

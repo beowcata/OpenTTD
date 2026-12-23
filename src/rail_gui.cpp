@@ -51,6 +51,8 @@
 
 #include "table/strings.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 
@@ -391,10 +393,10 @@ static void DoRailroadTrack(Track track)
 {
 	if (_remove_button_clicked) {
 		Command<Commands::RemoveRailLong>::Post(STR_ERROR_CAN_T_REMOVE_RAILROAD_TRACK, CcPlaySound_CONSTRUCTION_RAIL,
-				TileVirtXY(_thd.selend.x, _thd.selend.y), TileVirtXY(_thd.selstart.x, _thd.selstart.y), track);
+				ViewTileVirtXY(_thd.selend.x, _thd.selend.y), ViewTileVirtXY(_thd.selstart.x, _thd.selstart.y), track);
 	} else {
 		Command<Commands::BuildRailLong>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_TRACK, CcPlaySound_CONSTRUCTION_RAIL,
-				TileVirtXY(_thd.selend.x, _thd.selend.y), TileVirtXY(_thd.selstart.x, _thd.selstart.y),  _cur_railtype, track, _settings_client.gui.auto_remove_signals, false);
+				ViewTileVirtXY(_thd.selend.x, _thd.selend.y), ViewTileVirtXY(_thd.selstart.x, _thd.selstart.y),  _cur_railtype, track, _settings_client.gui.auto_remove_signals, false);
 	}
 }
 
@@ -403,7 +405,7 @@ static void HandleAutodirPlacement()
 	Track trackstat = static_cast<Track>( _thd.drawstyle & HT_DIR_MASK); // 0..5
 
 	if (_thd.drawstyle & HT_RAIL) { // one tile case
-		GenericPlaceRail(TileVirtXY(_thd.selend.x, _thd.selend.y), trackstat);
+		GenericPlaceRail(ViewTileVirtXY(_thd.selend.x, _thd.selend.y), trackstat);
 		return;
 	}
 
@@ -421,7 +423,7 @@ static void HandleAutoSignalPlacement()
 	Track track = static_cast<Track>(_thd.drawstyle & HT_DIR_MASK); // 0..5
 
 	if ((_thd.drawstyle & HT_DRAG_MASK) == HT_RECT) { // one tile case
-		GenericPlaceSignals(TileVirtXY(_thd.selend.x, _thd.selend.y));
+		GenericPlaceSignals(ViewTileVirtXY(_thd.selend.x, _thd.selend.y));
 		return;
 	}
 
@@ -429,13 +431,13 @@ static void HandleAutoSignalPlacement()
 	 * in a network game can specify their own signal density */
 	if (_remove_button_clicked) {
 		Command<Commands::RemoveSignalLong>::Post(STR_ERROR_CAN_T_REMOVE_SIGNALS_FROM, CcPlaySound_CONSTRUCTION_RAIL,
-				TileVirtXY(_thd.selstart.x, _thd.selstart.y), TileVirtXY(_thd.selend.x, _thd.selend.y), track, IsCtrlPressed());
+				ViewTileVirtXY(_thd.selstart.x, _thd.selstart.y), ViewTileVirtXY(_thd.selend.x, _thd.selend.y), track, IsCtrlPressed());
 	} else {
 		bool sig_gui = FindWindowById(WindowClass::BuildSignal, 0) != nullptr;
 		SignalType sigtype = sig_gui ? _cur_signal_type : _settings_client.gui.default_signal_type;
 		SignalVariant sigvar = sig_gui ? _cur_signal_variant : (TimerGameCalendar::year < _settings_client.gui.semaphore_build_before ? SignalVariant::Semaphore : SignalVariant::Electric);
 		Command<Commands::BuildSignalLong>::Post(STR_ERROR_CAN_T_BUILD_SIGNALS_HERE, CcPlaySound_CONSTRUCTION_RAIL,
-				TileVirtXY(_thd.selstart.x, _thd.selstart.y), TileVirtXY(_thd.selend.x, _thd.selend.y), track, sigtype, sigvar, false, IsCtrlPressed(), !_settings_client.gui.drag_signals_fixed_distance, _settings_client.gui.drag_signals_density);
+				ViewTileVirtXY(_thd.selstart.x, _thd.selstart.y), ViewTileVirtXY(_thd.selend.x, _thd.selend.y), track, sigtype, sigvar, false, IsCtrlPressed(), !_settings_client.gui.drag_signals_fixed_distance, _settings_client.gui.drag_signals_density);
 	}
 }
 
@@ -732,6 +734,14 @@ struct BuildRailToolbarWindow : Window {
 				break;
 
 			case WID_RAT_BUILD_TUNNEL:
+				if (IsLayerViewActive()) {
+					/* The ramp goes up towards the side of the tile that was clicked. */
+					int dx = (pt.x & TILE_UNIT_MASK) - static_cast<int>(TILE_SIZE) / 2;
+					int dy = (pt.y & TILE_UNIT_MASK) - static_cast<int>(TILE_SIZE) / 2;
+					DiagDirection uphill = abs(dx) > abs(dy) ? (dx < 0 ? DiagDirection::NE : DiagDirection::SW) : (dy < 0 ? DiagDirection::NW : DiagDirection::SE);
+					Command<Commands::BuildTrackRamp>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_TRACK, CcPlaySound_CONSTRUCTION_RAIL, tile, _cur_railtype, uphill);
+					break;
+				}
 				Command<Commands::BuildTunnel>::Post(STR_ERROR_CAN_T_BUILD_TUNNEL_HERE, CcBuildRailTunnel, tile, TransportType::Rail, _cur_railtype, INVALID_ROADTYPE);
 				break;
 

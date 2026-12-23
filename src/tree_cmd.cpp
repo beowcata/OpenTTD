@@ -33,6 +33,8 @@
 #include "table/tree_land.h"
 #include "table/clear_land.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 /** Where to place trees while in-game? */
@@ -60,6 +62,8 @@ static const uint16_t EDITOR_TREE_DIV = 5;                   ///< Game editor tr
  */
 static bool CanPlantTreesOnTile(TileIndex tile, bool allow_desert)
 {
+	if (IsLayerTile(tile) || GetSurfaceRamp(tile) != INVALID_TILE) return false;
+
 	switch (GetTileType(tile)) {
 		case TileType::Water:
 			/* Consistency with normal rocky tiles, coast with rocks is not eligible for trees. */

@@ -264,6 +264,9 @@ add_files(
     livery.h
     main_gui.cpp
     map.cpp
+    layer_demo.cpp
+    layer_map.cpp
+    layer_map.h
     map_func.h
     map_type.h
     misc.cpp

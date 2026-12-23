@@ -13,6 +13,19 @@
 #include "error_func.h"
 #include "pathfinder/water_regions.h"
 
+#include <cstdlib>
+
+/**
+ * Allocate zeroed memory that does not take up space until it is used. This has to come before the safeguards.
+ * @param count The number of elements.
+ * @return The memory, or nullptr when there is not enough address space.
+ */
+template <typename T>
+static T *AllocateSparse(size_t count)
+{
+	return static_cast<T *>(calloc(count, sizeof(T)));
+}
+
 #include "safeguards.h"
 
 /* static */ uint Map::log_x;     ///< 2^_map_log_x == _map_size_x
@@ -22,10 +35,13 @@
 /* static */ uint Map::size;      ///< The number of tiles on the map
 /* static */ uint Map::tile_mask; ///< _map_size - 1 (to mask the mapsize)
 
+/* static */ uint Map::num_layers = 1; ///< Number of layers, including the surface.
+/* static */ bool Map::has_layers; ///< Whether anything has been built on a layer.
+
 /* static */ uint Map::initial_land_count; ///< Initial number of land tiles on the map.
 
-/* static */ std::unique_ptr<Tile::TileBase[]> Tile::base_tiles; ///< Base tiles of the map
-/* static */ std::unique_ptr<Tile::TileExtended[]> Tile::extended_tiles; ///< Extended tiles of the map
+/* static */ std::unique_ptr<Tile::TileBase[], Tile::FreeDeleter> Tile::base_tiles; ///< Base tiles of the map
+/* static */ std::unique_ptr<Tile::TileExtended[], Tile::FreeDeleter> Tile::extended_tiles; ///< Extended tiles of the map
 
 
 /**
@@ -53,8 +69,14 @@
 	Map::size = size_x * size_y;
 	Map::tile_mask = Map::size - 1;
 
-	Tile::base_tiles = std::make_unique<Tile::TileBase[]>(Map::size);
-	Tile::extended_tiles = std::make_unique<Tile::TileExtended[]>(Map::size);
+	/* The layers are nearly empty. Memory from calloc only takes up space once it is written to, so that costs little.
+	 * Really large maps would still need too much address space; those have to do without layers for now. */
+	Map::num_layers = Map::size <= 1U << 20 ? 64 : 1;
+	Map::has_layers = false;
+
+	Tile::base_tiles.reset(AllocateSparse<Tile::TileBase>(Map::TotalSize()));
+	Tile::extended_tiles.reset(AllocateSparse<Tile::TileExtended>(Map::TotalSize()));
+	if (Tile::base_tiles == nullptr || Tile::extended_tiles == nullptr) FatalError("Out of memory. Cannot allocate the map");
 
 	AllocateWaterRegions();
 }
@@ -97,9 +119,9 @@ TileIndex TileAdd(TileIndex tile, TileIndexDiff offset)
 
 	assert(x < Map::SizeX());
 	assert(y < Map::SizeY());
-	assert(TileXY(x, y) == Map::WrapToMap(tile + offset));
+	assert(TileXY(x, y) == Map::WrapToMap(tile + offset)); // Stepping never leaves the layer.
 
-	return TileXY(x, y);
+	return OnSameLayer(TileXY(x, y), tile);
 }
 #endif
 
@@ -127,7 +149,7 @@ TileIndex TileAddWrap(TileIndex tile, int addx, int addy)
 	/* Are we about to wrap? */
 	if (x >= Map::MaxX() || y >= Map::MaxY()) return INVALID_TILE;
 
-	return TileXY(x, y);
+	return OnSameLayer(TileXY(x, y), tile);
 }
 
 /** 'Lookup table' for tile offsets given an Axis */

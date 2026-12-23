@@ -138,7 +138,7 @@ void AfterLoadCompanyStats()
 	}
 
 	Company *c;
-	for (const auto tile : Map::Iterate()) {
+	auto count_tile = [&c](TileIndex tile) {
 		switch (GetTileType(tile)) {
 			case TileType::Railway:
 				c = Company::GetIfValid(GetTileOwner(tile));
@@ -268,7 +268,10 @@ void AfterLoadCompanyStats()
 			default:
 				break;
 		}
-	}
+	};
+	for (const auto tile : Map::Iterate()) count_tile(tile);
+	for (const auto tile : Map::IterateLayers()) count_tile(tile);
+
 }
 
 /** We do need to read this single value, as the bigger it gets, the more data is stored. */

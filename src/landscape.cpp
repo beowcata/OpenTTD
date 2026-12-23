@@ -48,6 +48,8 @@
 
 #include <unordered_set>
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 extern const TileTypeProcs
@@ -127,6 +129,19 @@ Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped)
 	/* Initial x/y world coordinate is like if the landscape
 	 * was completely flat on height 0. */
 	Point pt = InverseRemapCoords(x, y);
+
+	if (IsLayerViewActive()) {
+		/* A plane has the same height everywhere. */
+		int plane_z = _layer_view * static_cast<int>(TILE_HEIGHT) / 2;
+		Point plane = {pt.x + plane_z, pt.y + plane_z};
+		pt = plane;
+		if (clamp_to_map) {
+			pt.x = Clamp<int>(pt.x, TILE_SIZE, Map::MaxX() * TILE_SIZE - 1);
+			pt.y = Clamp<int>(pt.y, TILE_SIZE, Map::MaxY() * TILE_SIZE - 1);
+			if (clamped != nullptr) *clamped = pt.x != plane.x || pt.y != plane.y;
+		}
+		return pt;
+	}
 
 	const uint min_coord = _settings_game.construction.freeform_edges ? TILE_SIZE : 0;
 	const uint max_x = Map::MaxX() * TILE_SIZE - 1;
@@ -316,6 +331,20 @@ int GetSlopePixelZ(int x, int y, bool ground_vehicle)
 {
 	TileIndex tile = TileVirtXY(x, y);
 
+	return _tile_type_procs[GetTileType(tile)]->get_slope_pixel_z_proc(tile, x, y, ground_vehicle);
+}
+
+/**
+ * Return world \c Z coordinate of a given point for something on the given tile.
+ * @param tile The tile that is stood on. When it is on a layer, that layer determines the result.
+ * @param x World X coordinate in tile "units".
+ * @param y World Y coordinate in tile "units".
+ * @param ground_vehicle Whether to get the Z coordinate of the ground vehicle, or the ground.
+ * @return World Z coordinate at tile ground (vehicle) level, including slopes and foundations.
+ */
+int GetSlopePixelZOnLayer(TileIndex tile, int x, int y, bool ground_vehicle)
+{
+	if (!IsLayerTile(tile)) return GetSlopePixelZ(x, y, ground_vehicle);
 	return _tile_type_procs[GetTileType(tile)]->get_slope_pixel_z_proc(tile, x, y, ground_vehicle);
 }
 
@@ -547,6 +576,14 @@ void DoClearSquare(TileIndex tile)
 	/* If the tile can have animation and we clear it, delete it from the animated tile list. */
 	if (MayAnimateTile(tile)) DeleteAnimatedTile(tile, true);
 
+	if (IsLayerTile(tile)) {
+		MarkTileDirtyByTile(tile);
+		MarkTileDirtyByTile(SurfaceTile(tile));
+		MakeClear(tile, ClearGround::Grass, 0);
+		Tile(tile).height() = 0;
+		return;
+	}
+
 	bool remove = IsDockingTile(tile);
 	MakeClear(tile, ClearGround::Grass, _generating_world ? 3 : 0);
 	MarkTileDirtyByTile(tile);
@@ -688,6 +725,20 @@ bool IsMapSurroundedByWater()
 CommandCost CmdLandscapeClear(DoCommandFlags flags, TileIndex tile)
 {
 	CommandCost cost(ExpensesType::Construction);
+
+	if (IsLayerTile(tile) && IsTileType(tile, TileType::Clear)) {
+		/* There is nothing to clear, but whoever wants to build here has to dig a hole or put up supports. */
+		CommandCost ret = CheckLayerClearance(tile);
+		if (ret.Failed()) return ret;
+		cost.AddCost(GetLayerBuildCost(tile));
+		if (flags.Test(DoCommandFlag::Execute)) Map::EnableLayers();
+		return cost;
+	}
+	if (TileIndex ramp = IsLayerTile(tile) ? INVALID_TILE : GetSurfaceRamp(tile); ramp != INVALID_TILE) {
+		if (flags.Test(DoCommandFlag::Auto)) return CommandCost(STR_ERROR_MUST_REMOVE_RAILROAD_TRACK);
+		return CmdLandscapeClear(flags, ramp);
+	}
+
 	bool do_clear = false;
 	/* Test for stuff which results in water when cleared. Then add the cost to also clear the water. */
 	if (flags.Test(DoCommandFlag::ForceClearTile) && HasTileWaterClass(tile) && IsTileOnWater(tile) && !IsWaterTile(tile) && !IsCoastTile(tile)) {

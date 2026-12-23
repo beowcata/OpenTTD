@@ -100,6 +100,8 @@
 #include "table/strings.h"
 #include "table/string_colours.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 Point _tile_fract_coords;
@@ -1204,11 +1206,125 @@ static int GetViewportY(Point tile)
 	return (tile.y * (int)(TILE_PIXELS / 2) + tile.x * (int)(TILE_PIXELS / 2) - TilePixelHeightOutsideMap(tile.x, tile.y)) << ZOOM_BASE_SHIFT;
 }
 
+/** The middle part of a foundation, which makes a passable pillar. */
+static const SubSprite _elevated_support_sub_sprite{-6, -20, 6, 60};
+
+/** Something in the ground that is to be drawn after the ground. */
+struct BuriedTile {
+	TileInfo ti; ///< The layer tile and where to draw it.
+	bool selection; ///< Draw the tile selection, rather than the tile itself.
+};
+
+/** Forget about the foundation of the previous tile. */
+static void ResetFoundation()
+{
+	_vd.foundation_part = FoundationPart::None;
+	_vd.foundation[FoundationPart::Normal] = -1;
+	_vd.foundation[FoundationPart::Halftile] = -1;
+	_vd.last_foundation_child[FoundationPart::Normal] = LAST_CHILD_NONE;
+	_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
+}
+
+/**
+ * Draw a layer tile that is above the ground, on a deck with supports.
+ * @param ti The layer tile.
+ * @param ground_z The height of the ground below it.
+ */
+static void DrawElevatedTile(const TileInfo &ti, int ground_z)
+{
+	const TileInfo surface = _cur_ti;
+	const int size = static_cast<int>(TILE_SIZE);
+	const int step = static_cast<int>(TILE_HEIGHT);
+	const int z = LayerHeight(ti.tile);
+
+	/* Supports: one block per level, on every other tile. */
+	if (ti.tileh == SLOPE_FLAT && (TileX(ti.tile) + TileY(ti.tile)) % 2 == 0) {
+		for (int h = ground_z; h < z; h++) {
+			AddSortableSpriteToDraw(SPR_FOUNDATION_BASE + 15, PALETTE_TO_GREY, ti.x + size / 2 - 1, ti.y + size / 2 - 1, h * step, {{}, {2, 2, TILE_HEIGHT - 1}, {}}, false, &_elevated_support_sub_sprite);
+		}
+	}
+
+	_cur_ti = ti;
+	ResetFoundation();
+	/* The deck is the parent of everything that thinks it is drawing on the ground. */
+	AddSortableSpriteToDraw(SPR_FLAT_BARE_LAND + SlopeToSpriteOffset(ti.tileh), PALETTE_TO_GREY, ti.x, ti.y, ti.z, {{}, {TILE_SIZE, TILE_SIZE, 1}, {}});
+	OffsetGroundSprite(0, 0);
+	_tile_type_procs[GetTileType(ti.tile)]->draw_tile_proc(&_cur_ti);
+
+	_cur_ti = surface;
+	ResetFoundation();
+}
+
+/**
+ * Draw a surface tile together with everything on the layers below and above it.
+ * @param tile_type The type of the surface tile, which is in _cur_ti.
+ * @param[in,out] buried Things to draw when all of the ground has been drawn.
+ */
+static void DrawLayeredTile(TileType tile_type, std::vector<BuriedTile> &buried)
+{
+	const TileInfo surface = _cur_ti;
+	const int z_min = GetTileZ(surface.tile);
+	const int z_max = GetTileMaxZ(surface.tile);
+	const TileIndex ramp = GetSurfaceRamp(surface.tile);
+
+	auto on_layer = [&surface](TileIndex tile) {
+		TileInfo ti = surface;
+		ti.tile = tile;
+		std::tie(ti.tileh, ti.z) = GetTilePixelSlope(tile);
+		return ti;
+	};
+
+	const bool cutaway = IsLayerViewActive() && _layer_view < z_min;
+	if (cutaway) {
+		/* Look through the ground: keep the roads and rails for orientation, but dimmed. */
+		if (ramp == INVALID_TILE && (tile_type == TileType::Road || tile_type == TileType::Railway || tile_type == TileType::Water)) {
+			DisplayOptions options = _display_opt;
+			_display_opt.Reset(DisplayOption::FullDetail);
+			_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
+			_display_opt = options;
+		} else {
+			DrawGroundSprite((tile_type == TileType::House ? SPR_CONCRETE_GROUND : SPR_FLAT_BARE_LAND + SlopeToSpriteOffset(surface.tileh)), PAL_NONE);
+		}
+		for (int i = 0; i < 2; i++) DrawGroundSprite(SPR_FLAT_BARE_LAND + SlopeToSpriteOffset(surface.tileh) + (1U << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
+	} else if (ramp != INVALID_TILE && LayerHeight(ramp) < z_min) {
+		/* A ramp going down: dark earth, with the track sinking into it. */
+		DrawGroundSprite(SPR_FLAT_BARE_LAND, PAL_NONE);
+		for (int i = 0; i < 2; i++) DrawGroundSprite(SPR_FLAT_BARE_LAND + (1U << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
+		_cur_ti = on_layer(ramp);
+		_tile_type_procs[GetTileType(ramp)]->draw_tile_proc(&_cur_ti);
+		_cur_ti = surface;
+	} else {
+		_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
+	}
+	if (!IsLayerViewActive()) DrawTileSelection(&_cur_ti);
+
+	if (Map::HasLayers()) {
+		if (cutaway) {
+			for (int h = Map::MinLayerHeight(); h < z_min; h++) {
+				TileIndex t = LayerTile(surface.tile, h);
+				if (!IsLayerTileEmpty(t)) buried.emplace_back(on_layer(t), false);
+			}
+		}
+		for (int h = z_max; h <= std::min(Map::MaxLayerHeight(), z_max + 16); h++) {
+			TileIndex t = LayerTile(surface.tile, h);
+			if (!IsLayerTileEmpty(t)) DrawElevatedTile(on_layer(t), z_max);
+		}
+	}
+
+	if (IsLayerViewActive()) {
+		TileInfo ti = surface;
+		ti.tileh = SLOPE_FLAT;
+		ti.z = _layer_view * static_cast<int>(TILE_HEIGHT);
+		buried.emplace_back(ti, true);
+	}
+}
+
 /**
  * Add the landscape to the viewport, i.e. all ground tiles and buildings.
  */
 static void ViewportAddLandscape()
 {
+	std::vector<BuriedTile> buried;
 	assert(_vd.dpi.top <= _vd.dpi.top + _vd.dpi.height);
 	assert(_vd.dpi.left <= _vd.dpi.left + _vd.dpi.width);
 
@@ -1238,6 +1354,11 @@ static void ViewportAddLandscape()
 	 * Due to integer-division not rounding down for negative numbers, we need another decrement.
 	 */
 	int row = (upper_left.x + upper_left.y) / (int)TILE_SIZE - 2;
+
+	/* Whatever is in the ground is drawn lower on the screen than its surface tile. */
+	int potential_depth = 0;
+	if (IsLayerViewActive() || Map::HasLayers()) potential_depth = (Map::LAYER_BASEMENT + 8) * static_cast<int>(TILE_HEIGHT);
+	row -= potential_depth / static_cast<int>(TILE_SIZE);
 	bool last_row = false;
 	for (; !last_row; row++) {
 		last_row = true;
@@ -1274,7 +1395,7 @@ static void ViewportAddLandscape()
 
 			int viewport_y = GetViewportY(tilecoord);
 
-			if (viewport_y + MAX_TILE_EXTENT_BOTTOM < _vd.dpi.top) {
+			if (viewport_y + static_cast<int>(MAX_TILE_EXTENT_BOTTOM) + potential_depth * static_cast<int>(ZOOM_BASE) < _vd.dpi.top) {
 				/* The tile in this column is not visible yet.
 				 * Tiles in other columns may be visible, but we need more rows in any case. */
 				last_row = false;
@@ -1312,9 +1433,24 @@ static void ViewportAddLandscape()
 				_vd.last_foundation_child[FoundationPart::Normal] = LAST_CHILD_NONE;
 				_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
 
-				_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
-				if (_cur_ti.tile != INVALID_TILE) DrawTileSelection(&_cur_ti);
+				if (_cur_ti.tile != INVALID_TILE && tile_type != TileType::Void && (Map::HasLayers() || IsLayerViewActive())) {
+					DrawLayeredTile(tile_type, buried);
+				} else {
+					_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
+					if (_cur_ti.tile != INVALID_TILE) DrawTileSelection(&_cur_ti);
+				}
 			}
+		}
+	}
+
+	/* What is in the ground goes on top of the ground, or we would not see it. */
+	for (const BuriedTile &b : buried) {
+		_cur_ti = b.ti;
+		ResetFoundation();
+		if (b.selection) {
+			DrawTileSelection(&_cur_ti);
+		} else {
+			_tile_type_procs[GetTileType(_cur_ti.tile)]->draw_tile_proc(&_cur_ti);
 		}
 	}
 }
@@ -2491,7 +2627,7 @@ static void PlaceObject()
 	_tile_fract_coords.y = pt.y & TILE_UNIT_MASK;
 
 	w = _thd.GetCallbackWnd();
-	if (w != nullptr) w->OnPlaceObject(pt, TileVirtXY(pt.x, pt.y));
+	if (w != nullptr) w->OnPlaceObject(pt, ViewTileVirtXY(pt.x, pt.y));
 }
 
 
@@ -3519,7 +3655,7 @@ EventState VpHandlePlaceSizingDrag()
 	SetTileSelectSize(1, 1);
 
 	HideMeasurementTooltips();
-	w->OnPlaceMouseUp(_thd.select_method, _thd.select_proc, _thd.selend, TileVirtXY(_thd.selstart.x, _thd.selstart.y), TileVirtXY(_thd.selend.x, _thd.selend.y));
+	w->OnPlaceMouseUp(_thd.select_method, _thd.select_proc, _thd.selend, ViewTileVirtXY(_thd.selstart.x, _thd.selstart.y), ViewTileVirtXY(_thd.selend.x, _thd.selend.y));
 
 	return EventState::Handled;
 }

@@ -50,6 +50,8 @@
 #include "table/strings.h"
 #include "table/train_sprites.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 static Track ChooseTrainTrack(Train *v, TileIndex tile, DiagDirection enterdir, TrackBits tracks, bool force_res, bool *got_reservation, bool mark_stuck);
@@ -1787,14 +1789,14 @@ static bool TrainApproachingCrossing(TileIndex tile)
 	assert(IsLevelCrossingTile(tile));
 
 	DiagDirection dir = AxisToDiagDir(GetCrossingRailAxis(tile));
-	TileIndex tile_from = tile + TileOffsByDiagDir(dir);
+	TileIndex tile_from = TrackStep(tile, dir);
 
 	if (HasVehicleOnTile(tile_from, [&](const Vehicle *v) {
 			return TrainApproachingCrossingEnum(v, tile);
 		})) return true;
 
 	dir = ReverseDiagDir(dir);
-	tile_from = tile + TileOffsByDiagDir(dir);
+	tile_from = TrackStep(tile, dir);
 
 	return HasVehicleOnTile(tile_from, [&](const Vehicle *v) {
 		return TrainApproachingCrossingEnum(v, tile);
@@ -2213,7 +2215,7 @@ static TrainForceProceeding DetermineNextTrainForceProceeding(const Train *t)
 	if (!t->flags.Test(VehicleRailFlag::Stuck)) return t->IsChainInDepot() ? TFP_STUCK : TFP_SIGNAL;
 
 	const Train *moving_front = t->GetMovingFront();
-	TileIndex next_tile = TileAddByDiagDir(moving_front->tile, TrackdirToExitdir(moving_front->GetVehicleTrackdir()));
+	TileIndex next_tile = TrackStep(moving_front->tile, TrackdirToExitdir(moving_front->GetVehicleTrackdir()));
 	if (next_tile == INVALID_TILE || !IsTileType(next_tile, TileType::Railway) || !HasSignals(next_tile)) return TFP_STUCK;
 	TrackBits new_tracks = DiagdirReachesTracks(TrackdirToExitdir(moving_front->GetVehicleTrackdir())) & GetTrackBits(next_tile);
 	return new_tracks.Any() && HasSignalOnTrack(next_tile, FindFirstTrack(new_tracks)) ? TFP_SIGNAL : TFP_STUCK;
@@ -2456,7 +2458,7 @@ static void ClearPathReservation(const Train *v, TileIndex tile, Trackdir track_
 			}
 		}
 	} else if (IsRailStationTile(tile)) {
-		TileIndex new_tile = TileAddByDiagDir(tile, dir);
+		TileIndex new_tile = TrackStep(tile, dir);
 		/* If the new tile is not a further tile of the same station, we
 		 * clear the reservation for the whole platform. */
 		if (!IsCompatibleTrainStationTile(new_tile, tile)) {
@@ -2893,7 +2895,7 @@ static Track ChooseTrainTrack(Train *consist, TileIndex tile, DiagDirection ente
 	while (!IsSafeWaitingPosition(consist, res_dest.tile, res_dest.trackdir, true, _settings_game.pf.forbid_90_deg)) {
 		/* Extend reservation until we have found a safe position. */
 		DiagDirection exitdir = TrackdirToExitdir(res_dest.trackdir);
-		TileIndex next_tile = TileAddByDiagDir(res_dest.tile, exitdir);
+		TileIndex next_tile = TrackStep(res_dest.tile, exitdir);
 		TrackBits reachable = TrackdirBitsToTrackBits(GetTileTrackStatus(next_tile, TransportType::Rail, RoadTramType::Invalid).trackdirs) & DiagdirReachesTracks(exitdir);
 		if (Rail90DegTurnDisallowed(GetTileRailType(res_dest.tile), GetTileRailType(next_tile))) {
 			reachable.Reset(TrackCrossesTracks(TrackdirToTrack(res_dest.trackdir)));
@@ -2964,7 +2966,7 @@ bool TryPathReserve(Train *consist, bool mark_as_stuck, bool first_tile_okay)
 			return false;
 		} else {
 			/* Depot not reserved, but the next tile might be. */
-			TileIndex next_tile = TileAddByDiagDir(moving_front->tile, GetRailDepotDirection(moving_front->tile));
+			TileIndex next_tile = TrackStep(moving_front->tile, GetRailDepotDirection(moving_front->tile));
 			if (HasReservedTracks(next_tile, DiagdirReachesTracks(GetRailDepotDirection(moving_front->tile)))) return false;
 		}
 	}
@@ -2995,7 +2997,7 @@ bool TryPathReserve(Train *consist, bool mark_as_stuck, bool first_tile_okay)
 	}
 
 	DiagDirection exitdir = TrackdirToExitdir(origin.trackdir);
-	TileIndex new_tile = TileAddByDiagDir(origin.tile, exitdir);
+	TileIndex new_tile = TrackStep(origin.tile, exitdir);
 	TrackBits reachable = TrackdirBitsToTrackBits(GetTileTrackStatus(new_tile, TransportType::Rail, RoadTramType::Invalid).trackdirs & DiagdirReachesTrackdirs(exitdir));
 
 	if (Rail90DegTurnDisallowed(GetTileRailType(origin.tile), GetTileRailType(new_tile))) reachable.Reset(TrackCrossesTracks(TrackdirToTrack(origin.trackdir)));
@@ -3334,7 +3336,7 @@ static bool CheckTrainCollision(Train *moving_front)
 	/* can't collide in depot */
 	if (moving_front->track == Track::Depot) return false;
 
-	assert(moving_front->track == Track::Wormhole || TileVirtXY(moving_front->x_pos, moving_front->y_pos) == moving_front->tile);
+	assert(moving_front->track == Track::Wormhole || TileVirtXY(moving_front->x_pos, moving_front->y_pos) == SurfaceTile(moving_front->tile));
 
 	uint num_victims = 0;
 
@@ -3474,7 +3476,7 @@ bool TrainController(Train *v, Vehicle *nomove, bool reverse)
 							first->progress = 255; // make sure that every bit of acceleration will hit the signal again, so speed stays 0.
 							if (!_settings_game.pf.reverse_at_signals || ++first->wait_counter < _settings_game.pf.wait_twoway_signal * Ticks::DAY_TICKS * 2) {
 								DiagDirection exitdir = TrackdirToExitdir(i);
-								TileIndex o_tile = TileAddByDiagDir(gp.new_tile, exitdir);
+								TileIndex o_tile = TrackStep(gp.new_tile, exitdir);
 
 								exitdir = ReverseDiagDir(exitdir);
 
@@ -3950,7 +3952,7 @@ static TileIndex TrainApproachingCrossingTile(const Train *moving_front)
 	if (!TrainCanLeaveTile(moving_front)) return INVALID_TILE;
 
 	DiagDirection dir = VehicleExitDir(moving_front->GetMovingDirection(), moving_front->track);
-	TileIndex tile = moving_front->tile + TileOffsByDiagDir(dir);
+	TileIndex tile = TrackStep(moving_front->tile, dir);
 
 	/* not a crossing || wrong axis || unusable rail (wrong type or owner) */
 	if (!IsLevelCrossingTile(tile) || DiagDirToAxis(dir) == GetCrossingRoadAxis(tile) ||
@@ -3989,7 +3991,7 @@ static bool TrainCheckIfLineEnds(Train *moving_front, bool reverse)
 	/* Determine the non-diagonal direction in which we will exit this tile */
 	DiagDirection dir = VehicleExitDir(moving_front->GetMovingDirection(), moving_front->track);
 	/* Calculate next tile */
-	TileIndex tile = moving_front->tile + TileOffsByDiagDir(dir);
+	TileIndex tile = TrackStep(moving_front->tile, dir);
 
 	/* Determine the track status on the next tile */
 	TrackStatus ts = GetTileTrackStatus(tile, TransportType::Rail, RoadTramType::Invalid, ReverseDiagDir(dir));

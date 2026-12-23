@@ -20,8 +20,8 @@
  */
 OrthogonalTileArea::OrthogonalTileArea(TileIndex start, TileIndex end)
 {
-	assert(start < Map::Size());
-	assert(end < Map::Size());
+	assert(start < Map::TotalSize());
+	assert(end < Map::TotalSize());
 
 	uint sx = TileX(start);
 	uint sy = TileY(start);
@@ -31,7 +31,7 @@ OrthogonalTileArea::OrthogonalTileArea(TileIndex start, TileIndex end)
 	if (sx > ex) std::swap(sx, ex);
 	if (sy > ey) std::swap(sy, ey);
 
-	this->tile = TileXY(sx, sy);
+	this->tile = OnSameLayer(TileXY(sx, sy), start);
 	this->w = ex - sx + 1;
 	this->h = ey - sy + 1;
 }
@@ -62,7 +62,7 @@ void OrthogonalTileArea::Add(TileIndex to_add)
 	ex = std::max(ax, ex);
 	ey = std::max(ay, ey);
 
-	this->tile = TileXY(sx, sy);
+	this->tile = OnSameLayer(TileXY(sx, sy), this->tile);
 	this->w = ex - sx + 1;
 	this->h = ey - sy + 1;
 }
@@ -125,7 +125,7 @@ OrthogonalTileArea &OrthogonalTileArea::Expand(int rad)
 	int ex = std::min<int>(x + this->w + rad, Map::SizeX());
 	int ey = std::min<int>(y + this->h + rad, Map::SizeY());
 
-	this->tile = TileXY(sx, sy);
+	this->tile = OnSameLayer(TileXY(sx, sy), this->tile);
 	this->w = ex - sx;
 	this->h = ey - sy;
 	return *this;
@@ -136,7 +136,7 @@ OrthogonalTileArea &OrthogonalTileArea::Expand(int rad)
  */
 void OrthogonalTileArea::ClampToMap()
 {
-	assert(this->tile < Map::Size());
+	assert(this->tile < Map::TotalSize());
 	this->w = std::min<int>(this->w, Map::SizeX() - TileX(this->tile));
 	this->h = std::min<int>(this->h, Map::SizeY() - TileY(this->tile));
 }

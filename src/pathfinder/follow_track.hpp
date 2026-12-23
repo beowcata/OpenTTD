@@ -10,6 +10,7 @@
 #ifndef  FOLLOW_TRACK_HPP
 #define  FOLLOW_TRACK_HPP
 
+#include "../layer_map.h"
 #include "../bridge.h"
 #include "../pbs.h"
 #include "../roadveh.h"
@@ -234,7 +235,7 @@ protected:
 		}
 
 		/* normal or station tile, do one step */
-		this->new_tile = TileAddByDiagDir(this->old_tile, this->exitdir);
+		this->new_tile = IsRailTT() ? TrackStep(this->old_tile, this->exitdir) : TileAddByDiagDir(this->old_tile, this->exitdir);
 
 		/* special handling for stations */
 		if (IsRailTT() && HasStationTileRail(this->new_tile)) {

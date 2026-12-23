@@ -82,6 +82,8 @@
 
 #include <bitset>
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 /**
@@ -820,6 +822,9 @@ CommandCost CheckBuildableTile(TileIndex tile, DiagDirections invalid_dirs, int 
 	CommandCost ret = EnsureNoVehicleOnGround(tile);
 	if (ret.Failed()) return ret;
 
+	/* A plane is always flat; whether there is room on it is checked when clearing the tile. */
+	if (IsLayerTile(tile)) return IsLayerRamp(tile) ? CommandCost(STR_ERROR_FLAT_LAND_REQUIRED) : CommandCost();
+
 	auto [tileh, z] = GetTileSlopeZ(tile);
 
 	/* Prohibit building if
@@ -1480,6 +1485,9 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 	Station *st = nullptr;
 	ret = FindJoiningStation(est, station_to_join, adjacent, new_location, &st);
 	if (ret.Failed()) return ret;
+
+	/* For now, all platforms of one station have to be on the same layer. */
+	if (st != nullptr && st->train_station.tile != INVALID_TILE && OnSameLayer(TileIndex{}, st->train_station.tile) != OnSameLayer(TileIndex{}, tile_org)) return CommandCost(STR_ERROR_ADJOINS_MORE_THAN_ONE_EXISTING);
 
 	ret = BuildStationPart(&st, flags, reuse, new_location, StationNaming::Rail);
 	if (ret.Failed()) return ret;
