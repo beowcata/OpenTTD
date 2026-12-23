@@ -1302,7 +1302,7 @@ static void DrawLayeredTile(TileType tile_type, std::vector<BuriedTile> &buried)
 		if (cutaway) {
 			for (int h = Map::MinLayerHeight(); h < z_min; h++) {
 				TileIndex t = LayerTile(surface.tile, h);
-				if (!IsLayerTileEmpty(t)) buried.emplace_back(on_layer(t), false);
+				if (!IsLayerTileEmpty(t)) buried.push_back({on_layer(t), false});
 			}
 		}
 		for (int h = z_max; h <= std::min(Map::MaxLayerHeight(), z_max + 16); h++) {
@@ -1315,7 +1315,7 @@ static void DrawLayeredTile(TileType tile_type, std::vector<BuriedTile> &buried)
 		TileInfo ti = surface;
 		ti.tileh = SLOPE_FLAT;
 		ti.z = _layer_view * static_cast<int>(TILE_HEIGHT);
-		buried.emplace_back(ti, true);
+		buried.push_back({ti, true});
 	}
 }
 
