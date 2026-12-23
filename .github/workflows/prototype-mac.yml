@@ -15,9 +15,17 @@ concurrency:
 
 jobs:
   mac:
-    name: Mac app
+    name: Mac app (${{ matrix.runner }})
 
-    runs-on: macos-latest
+    # Both make the same app for both kinds of Mac. Each tests it on its own kind.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+        - macos-latest
+        - macos-15-intel
+
+    runs-on: ${{ matrix.runner }}
     env:
       MACOSX_DEPLOYMENT_TARGET: 10.13
 
@@ -100,6 +108,6 @@ jobs:
     - name: Store the app
       uses: actions/upload-artifact@v7
       with:
-        name: OpenTTD-Underground-Mac
+        name: OpenTTD-Underground-Mac-${{ matrix.runner }}
         path: OpenTTD-Underground-Mac.zip
         retention-days: 30
