@@ -101,6 +101,7 @@
 #include "table/string_colours.h"
 
 #include "layer_map.h"
+#include "land_shape.h"
 #include "track_builder.h"
 
 #include "safeguards.h"
@@ -132,6 +133,12 @@ struct TileSpriteToDraw {
 	const SubSprite *sub;           ///< only draw a rectangular part of the sprite
 	int32_t x;                        ///< screen X coordinate of sprite
 	int32_t y;                        ///< screen Y coordinate of sprite
+};
+
+/** Part of a cliff. It is drawn like a sprite: those with the image #SPR_EMPTY_BOUNDING_BOX have the index of one of these as palette. */
+struct CliffFaceToDraw {
+	std::array<Point, 4> corners; ///< The corners, in viewport coordinates.
+	PixelColour colour;
 };
 
 struct ChildScreenSpriteToDraw {
@@ -179,6 +186,7 @@ struct ViewportDrawer {
 	ParentSpriteToDrawVector parent_sprites_to_draw;
 	ParentSpriteToSortVector parent_sprites_to_sort; ///< Parent sprite pointer array used for sorting
 	ChildScreenSpriteToDrawVector child_screen_sprites_to_draw;
+	std::vector<CliffFaceToDraw> cliff_faces_to_draw;
 
 	int last_child;
 
@@ -1257,6 +1265,130 @@ static void DrawElevatedTile(const TileInfo &ti, int ground_z)
 }
 
 /**
+ * Draw the cliffs at the sides of a surface tile that face the viewer, and put the tile on top of them. This also makes sure that
+ * the tile hides what is behind it.
+ */
+static void DrawCliffs()
+{
+	const TileInfo &ti = _cur_ti;
+	if (TileX(ti.tile) < 1 || TileY(ti.tile) < 1 || TileX(ti.tile) + 1 >= Map::MaxX() || TileY(ti.tile) + 1 >= Map::MaxY()) return;
+
+	const CornerHeights here = GetCornerHeights(ti.tile);
+	enum { N, W, S, E };
+	struct Side {
+		DiagDirection dir;
+		int a, b; ///< Corners of this tile, from left to right on the screen.
+		int other_a, other_b; ///< The same corners of the neighbour.
+	};
+	static constexpr Side SIDES[] = {
+		{DiagDirection::SW, W, S, N, E},
+		{DiagDirection::SE, S, E, W, N},
+		{DiagDirection::NW, W, N, S, E},
+		{DiagDirection::NE, N, E, W, S},
+	};
+
+	/* The lowest thing behind this tile that it hides. Such a tile has to be sorted together with the things that stand on the
+	 * ground, and all others can simply be drawn in order. */
+	int lowest = INT_MAX;
+	bool visible_side = false;
+	std::array<CornerHeights, 4> others;
+	for (uint i = 0; i < 4; i++) {
+		others[i] = GetCornerHeights(ti.tile + TileOffsByDiagDir(SIDES[i].dir));
+		const int a = others[i][SIDES[i].other_a];
+		const int b = others[i][SIDES[i].other_b];
+		if (a >= here[SIDES[i].a] && b >= here[SIDES[i].b]) continue;
+		if (i < 2) {
+			visible_side = true;
+		} else {
+			lowest = std::min({lowest, a, b});
+		}
+	}
+
+	/* Further back, land is only hidden when it is a lot lower: on the screen, going back by one tile is as much as going up four levels. */
+	const int top = std::ranges::max(here);
+	auto look_back = [&](int dx, int dy, int needed) {
+		if (static_cast<int>(TileX(ti.tile)) <= dx || static_cast<int>(TileY(ti.tile)) <= dy) return;
+		const int z = GetTileZ(ti.tile - TileDiffXY(dx, dy));
+		if (top - z >= needed) lowest = std::min(lowest, z);
+	};
+	if (const int corner = GetCornerHeights(ti.tile - TileDiffXY(1, 1))[S]; corner < here[N]) lowest = std::min(lowest, GetTileZ(ti.tile - TileDiffXY(1, 1)));
+	for (int back = 1; back * 4 < top; back++) {
+		look_back(back + 1, back + 1, back * 4 + 1);
+		look_back(back + 1, back, back * 4 + 1);
+		look_back(back, back + 1, back * 4 + 1);
+	}
+
+	const bool sorted = lowest != INT_MAX;
+	if (!sorted && !visible_side) return;
+
+	const int size = static_cast<int>(TILE_SIZE);
+	const int level = static_cast<int>(TILE_HEIGHT);
+	const int height = sorted ? Clamp(ti.z - lowest * level, 0, 248) : 0;
+	if (sorted) {
+		AddSortableSpriteToDraw(SPR_EMPTY_BOUNDING_BOX, PAL_NONE, ti.x, ti.y, ti.z - height, {{}, {TILE_SIZE, TILE_SIZE, static_cast<uint8_t>(std::max(height, 1))}, {}});
+		if (_vd.last_child == LAST_CHILD_NONE) return;
+	}
+
+	auto add_face = [sorted](const std::array<Point, 4> &corners, PixelColour colour) {
+		_vd.cliff_faces_to_draw.push_back({corners, colour});
+		const PaletteID index = static_cast<PaletteID>(_vd.cliff_faces_to_draw.size() - 1);
+		if (sorted) {
+			AddChildSpriteScreen(SPR_EMPTY_BOUNDING_BOX, index, 0, 0, false, nullptr, false, false);
+		} else {
+			_vd.tile_sprites_to_draw.push_back({SPR_EMPTY_BOUNDING_BOX, index, nullptr, 0, 0});
+		}
+	};
+
+	/* Only the first two sides can be seen. */
+	for (uint i = 0; i < 2; i++) {
+		const Side &side = SIDES[i];
+		const int top_a = here[side.a];
+		const int top_b = here[side.b];
+		const int bottom_a = std::min(top_a, others[i][side.other_a]);
+		const int bottom_b = std::min(top_b, others[i][side.other_b]);
+		if (bottom_a == top_a && bottom_b == top_b) continue;
+
+		/* A point on this side: how far from left to right in 1/16, and how high in pixels. */
+		auto at = [&](int along, int z) -> Point {
+			return side.dir == DiagDirection::SW ? RemapCoords(ti.x + size, ti.y + along, z) : RemapCoords(ti.x + size - along, ti.y + size, z);
+		};
+		auto quad = [&](int a1, int b1, int a2, int b2) -> std::array<Point, 4> {
+			return {at(0, a1 * level), at(size, b1 * level), at(size, b2 * level), at(0, a2 * level)};
+		};
+		const bool left = side.dir == DiagDirection::SW;
+		std::array<Point, 4> whole = quad(top_a, top_b, bottom_a, bottom_b);
+		/* The ground is drawn over this. Without some overlap there would be a gap where nothing is drawn. */
+		whole[0].y -= 2 * ZOOM_BASE;
+		whole[1].y -= 2 * ZOOM_BASE;
+		add_face(whole, GetColourGradient(Colours::Brown, left ? Shade::Dark : Shade::Darkest));
+		/* Layers of rock, which also show how high it is. */
+		for (int z = std::max(bottom_a, bottom_b); z < std::min(top_a, top_b); z++) {
+			if (z % 2 == 0) add_face(quad(z + 1, z + 1, z, z), GetColourGradient(Colours::Brown, left ? Shade::Normal : Shade::Darker));
+		}
+
+		/* Mouths of tunnels. */
+		if (!Map::HasLayers()) continue;
+		for (int z = std::max(std::min(bottom_a, bottom_b) - 1, Map::MinLayerHeight()); z < std::min(top_a, top_b); z++) {
+			const TileIndex t = LayerTile(ti.tile, z);
+			if (!HasTrackToEdge(IsLayerTileEmpty(t) ? INVALID_TILE : t, side.dir)) continue;
+			const int floor = z + (IsLayerRamp(t) && GetLayerRampDirection(t) == side.dir ? 1 : 0);
+			if (floor < std::max(bottom_a, bottom_b) || floor >= std::min(top_a, top_b)) continue;
+			const int ceiling = std::min(floor * level + 11, std::min(top_a, top_b) * level - 1);
+			add_face({at(2, ceiling), at(size - 2, ceiling), at(size - 2, floor * level), at(2, floor * level)}, GetColourGradient(Colours::Grey, Shade::Dark));
+			add_face({at(3, ceiling - 1), at(size - 3, ceiling - 1), at(size - 3, floor * level), at(3, floor * level)}, PC_BLACK);
+		}
+	}
+
+	if (!sorted) return;
+	if (IsFoundation(_tile_type_procs[GetTileType(ti.tile)]->get_foundation_proc(ti.tile, ti.tileh))) {
+		/* The foundation becomes the base for the rest of the tile. */
+		ResetFoundation();
+	} else {
+		OffsetGroundSprite(0, -height);
+	}
+}
+
+/**
  * Draw a surface tile together with everything on the layers below and above it.
  * @param tile_type The type of the surface tile, which is in _cur_ti.
  * @param[in,out] buried Things to draw when all of the ground has been drawn.
@@ -1276,6 +1408,7 @@ static void DrawLayeredTile(TileType tile_type, std::vector<BuriedTile> &buried)
 	};
 
 	const bool cutaway = IsLayerViewActive() && _layer_view < z_min;
+	if (!cutaway && Map::HasShapes()) DrawCliffs();
 	if (cutaway) {
 		/* Look through the ground: keep the roads and rails for orientation, but dimmed. */
 		if (ramp == INVALID_TILE && (tile_type == TileType::Road || tile_type == TileType::Railway || tile_type == TileType::Water)) {
@@ -1359,7 +1492,7 @@ static void ViewportAddLandscape()
 
 	/* Whatever is in the ground is drawn lower on the screen than its surface tile. */
 	int potential_depth = 0;
-	if (IsLayerViewActive() || Map::HasLayers()) potential_depth = (Map::LAYER_BASEMENT + 8) * static_cast<int>(TILE_HEIGHT);
+	if (IsLayerViewActive() || Map::HasLayers() || Map::HasShapes()) potential_depth = (Map::LAYER_BASEMENT + 8) * static_cast<int>(TILE_HEIGHT);
 	row -= potential_depth / static_cast<int>(TILE_SIZE);
 	bool last_row = false;
 	for (; !last_row; row++) {
@@ -1421,6 +1554,12 @@ static void ViewportAddLandscape()
 				/* Would a higher bridge on a more southern tile be visible?
 				 * If yes, we need to loop over more rows to possibly find one. */
 				if (min_visible_height < potential_bridge_height + MAX_TILE_EXTENT_TOP) last_row = false;
+
+				/* Or a tile on top of a cliff? */
+				if (Map::HasShapes()) {
+					const int potential_cliff = static_cast<int>(ZOOM_BASE) * (Map::MaxShapeHeight() * static_cast<int>(TILE_HEIGHT) - _cur_ti.z);
+					if (min_visible_height < potential_cliff + static_cast<int>(MAX_TILE_EXTENT_TOP)) last_row = false;
+				}
 			} else {
 				/* Outside of map. If we are on the north border of the map, there may still be a bridge visible,
 				 * so we need to loop over more rows to possibly find one. */
@@ -1435,7 +1574,7 @@ static void ViewportAddLandscape()
 				_vd.last_foundation_child[FoundationPart::Normal] = LAST_CHILD_NONE;
 				_vd.last_foundation_child[FoundationPart::Halftile] = LAST_CHILD_NONE;
 
-				if (_cur_ti.tile != INVALID_TILE && tile_type != TileType::Void && (Map::HasLayers() || IsLayerViewActive())) {
+				if (_cur_ti.tile != INVALID_TILE && tile_type != TileType::Void && (Map::HasLayers() || Map::HasShapes() || IsLayerViewActive())) {
 					DrawLayeredTile(tile_type, buried);
 				} else {
 					_tile_type_procs[tile_type]->draw_tile_proc(&_cur_ti);
@@ -1723,9 +1862,33 @@ void ViewportSign::MarkDirty(ZoomLevel maxzoom) const
 	}
 }
 
+/**
+ * Draw part of a cliff.
+ * @param index The index of the part.
+ */
+static void DrawCliffFace(uint index)
+{
+	const CliffFaceToDraw &face = _vd.cliff_faces_to_draw[index];
+	const ZoomLevel zoom = _vd.dpi.zoom;
+	DrawPixelInfo dp = _vd.dpi;
+	dp.zoom = ZoomLevel::Min;
+	dp.left = UnScaleByZoom(dp.left, zoom);
+	dp.top = UnScaleByZoom(dp.top, zoom);
+	dp.width = UnScaleByZoom(dp.width, zoom);
+	dp.height = UnScaleByZoom(dp.height, zoom);
+	AutoRestoreBackup cur_dpi(_cur_dpi, &dp);
+	std::array<Point, 4> corners = face.corners;
+	for (Point &pt : corners) pt = {UnScaleByZoom(pt.x, zoom), UnScaleByZoom(pt.y, zoom)};
+	GfxFillPolygon(corners, face.colour);
+}
+
 static void ViewportDrawTileSprites(const TileSpriteToDrawVector *tstdv)
 {
 	for (const TileSpriteToDraw &ts : *tstdv) {
+		if (ts.image == SPR_EMPTY_BOUNDING_BOX) {
+			DrawCliffFace(ts.pal);
+			continue;
+		}
 		DrawSpriteViewport(ts.image, ts.pal, ts.x, ts.y, ts.sub);
 	}
 }
@@ -1863,6 +2026,10 @@ static void ViewportDrawParentSprites(const ParentSpriteToSortVector *psd, const
 		while (child_idx >= 0) {
 			const ChildScreenSpriteToDraw *cs = &(*csstdv)[child_idx];
 			child_idx = cs->next;
+			if (cs->image == SPR_EMPTY_BOUNDING_BOX) {
+				DrawCliffFace(cs->pal);
+				continue;
+			}
 			if (cs->relative) {
 				DrawSpriteViewport(cs->image, cs->pal, ps->left + cs->x, ps->top + cs->y, cs->sub);
 			} else {
@@ -2008,6 +2175,7 @@ void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom
 	dp.left = UnScaleByZoom(_vd.dpi.left, zoom);
 	dp.top = UnScaleByZoom(_vd.dpi.top, zoom);
 	DrawTrackBuilderOverlay(zoom);
+	DrawLandToolOverlay(zoom);
 
 	if (!_vd.string_sprites_to_draw.empty()) {
 		ViewportDrawStrings(zoom, &_vd.string_sprites_to_draw);
@@ -2018,6 +2186,7 @@ void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom
 	_vd.parent_sprites_to_draw.clear();
 	_vd.parent_sprites_to_sort.clear();
 	_vd.child_screen_sprites_to_draw.clear();
+	_vd.cliff_faces_to_draw.clear();
 }
 
 static inline void ViewportDraw(const Viewport &vp, int left, int top, int right, int bottom)

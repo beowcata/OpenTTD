@@ -43,6 +43,8 @@
 
 #include "table/strings.h"
 
+#include "land_shape.h"
+
 #include "safeguards.h"
 
 static const uint16_t _roadveh_images[] = {
@@ -1205,7 +1207,7 @@ bool IndividualRoadVehicleController(RoadVehicle *v, const RoadVehicle *prev)
 
 		if (v->IsFrontEngine()) {
 			/* If this is the front engine, look for the right path. */
-			if (HasTileAnyRoadType(tile, v->compatible_roadtypes)) {
+			if (HasTileAnyRoadType(tile, v->compatible_roadtypes) && !IsCliffBetween(v->tile, diagdir)) {
 				dir = RoadFindPathToDest(v, tile, diagdir);
 			} else {
 				dir = _road_reverse_table[diagdir];
@@ -1239,7 +1241,7 @@ again:
 					case Trackdir::RvRev_NW: needed = RoadBit::SE; break;
 				}
 				if ((v->Previous() != nullptr && v->Previous()->tile == tile) ||
-						(v->IsFrontEngine() && IsNormalRoadTile(tile) && !HasRoadWorks(tile) &&
+						(v->IsFrontEngine() && !IsCliffBetween(v->tile, diagdir) && IsNormalRoadTile(tile) && !HasRoadWorks(tile) &&
 							HasTileAnyRoadType(tile, v->compatible_roadtypes) &&
 							GetRoadBits(tile, RoadTramType::Tram).Test(needed))) {
 					/*
@@ -1252,7 +1254,7 @@ again:
 					 *   going to cause the tram to split up.
 					 * - Or the front of the tram can drive over the next tile.
 					 */
-				} else if (!v->IsFrontEngine() || !CanBuildTramTrackOnTile(v->owner, tile, v->roadtype, needed) || GetAnyRoadBits(v->tile, RoadTramType::Tram, false).Reset(needed).Any()) {
+				} else if (!v->IsFrontEngine() || IsCliffBetween(v->tile, diagdir) || !CanBuildTramTrackOnTile(v->owner, tile, v->roadtype, needed) || GetAnyRoadBits(v->tile, RoadTramType::Tram, false).Reset(needed).Any()) {
 					/*
 					 * Taking the 'small' corner for trams only happens when:
 					 * - We are not the from vehicle of an articulated tram.

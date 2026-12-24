@@ -6,7 +6,7 @@ on:
     - underground-prototype
     paths:
     # Macs are scarce at GitHub: only build when asked to by changing this file.
-    # Last asked for: the track builder.
+    # Last asked for: the land tool.
     - .github/workflows/prototype-mac.yml
   workflow_dispatch:
 

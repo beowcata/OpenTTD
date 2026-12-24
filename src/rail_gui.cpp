@@ -470,6 +470,9 @@ struct BuildRailToolbarWindow : Window {
 		this->Window::Close();
 	}
 
+	/** Can the track builder go below and above the ground on this map, so that there is no need for bridges and tunnels? @return True iff so. */
+	static bool UsesTrackBuilder() { return Map::MaxLayerHeight() > Map::MinLayerHeight(); }
+
 	/** List of widgets to be disabled if infrastructure limit prevents building. */
 	static inline const std::initializer_list<WidgetID> can_build_widgets = {
 		WID_RAT_BUILD_NS, WID_RAT_BUILD_X, WID_RAT_BUILD_EW, WID_RAT_BUILD_Y, WID_RAT_AUTORAIL, WID_RAT_BUILD_PIECES,
@@ -521,6 +524,9 @@ struct BuildRailToolbarWindow : Window {
 
 	void OnInit() override
 	{
+		/* The track builder makes both, except on maps that are too large for it. */
+		this->GetWidget<NWidgetStacked>(WID_RAT_SHOW_BRIDGE_TUNNEL)->SetDisplayedPlane(UsesTrackBuilder() ? SZSP_NONE : 0);
+
 		/* Configure the rail toolbar for the railtype. */
 		const RailTypeInfo *rti = GetRailTypeInfo(this->railtype);
 		this->GetWidget<NWidgetCore>(WID_RAT_BUILD_NS)->SetSprite(rti->gui_sprites.build_ns_rail);
@@ -659,6 +665,7 @@ struct BuildRailToolbarWindow : Window {
 			if (!this->IsWidgetDisabled(widget)) ShowTrackBuilder();
 			return;
 		}
+		if ((widget == WID_RAT_BUILD_BRIDGE || widget == WID_RAT_BUILD_TUNNEL) && UsesTrackBuilder()) return; // The hotkeys are still there.
 
 		_remove_button_clicked = false;
 
@@ -757,15 +764,6 @@ struct BuildRailToolbarWindow : Window {
 				break;
 
 			case WID_RAT_BUILD_TUNNEL:
-				if (IsLayerViewActive()) {
-					/* The ramp fits on to the track next to it. When that does not tell enough, or with Ctrl, it goes up towards the side of the tile that was clicked. */
-					int dx = (pt.x & TILE_UNIT_MASK) - static_cast<int>(TILE_SIZE) / 2;
-					int dy = (pt.y & TILE_UNIT_MASK) - static_cast<int>(TILE_SIZE) / 2;
-					DiagDirection uphill = abs(dx) > abs(dy) ? (dx < 0 ? DiagDirection::NE : DiagDirection::SW) : (dy < 0 ? DiagDirection::NW : DiagDirection::SE);
-					if (!IsCtrlPressed()) uphill = GuessRampDirection(tile, uphill);
-					Command<Commands::BuildTrackRamp>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_TRACK, CcPlaySound_CONSTRUCTION_RAIL, tile, _cur_railtype, uphill);
-					break;
-				}
 				Command<Commands::BuildTunnel>::Post(STR_ERROR_CAN_T_BUILD_TUNNEL_HERE, CcBuildRailTunnel, tile, TransportType::Rail, _cur_railtype, INVALID_ROADTYPE);
 				break;
 
@@ -980,10 +978,14 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 						SetFill(0, 1), SetToolbarMinimalSize(2), SetSpriteTip(SPR_IMG_RAIL_STATION, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_STATION),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_SIGNALS),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_RAIL_SIGNALS, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_SIGNALS),
-		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_BRIDGE),
-						SetFill(0, 1), SetToolbarMinimalSize(2), SetSpriteTip(SPR_IMG_BRIDGE, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_BRIDGE),
-		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_TUNNEL),
-						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_TUNNEL_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TUNNEL),
+		NWidget(NWID_SELECTION, Colours::Invalid, WID_RAT_SHOW_BRIDGE_TUNNEL),
+			NWidget(NWID_HORIZONTAL),
+				NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_BRIDGE),
+								SetFill(0, 1), SetToolbarMinimalSize(2), SetSpriteTip(SPR_IMG_BRIDGE, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_BRIDGE),
+				NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_BUILD_TUNNEL),
+								SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_TUNNEL_RAIL, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TUNNEL),
+			EndContainer(),
+		EndContainer(),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_REMOVE),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_REMOVE, STR_RAIL_TOOLBAR_TOOLTIP_TOGGLE_BUILD_REMOVE_FOR),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_CONVERT_RAIL),

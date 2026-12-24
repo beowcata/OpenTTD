@@ -1842,7 +1842,7 @@ GetNewVehiclePosResult GetNewVehiclePos(const Vehicle *v)
 	gp.y = y;
 	gp.old_tile = v->tile;
 	gp.new_tile = TileVirtXY(x, y);
-	if (Map::HasLayers() && v->type == VehicleType::Train && Train::From(v)->track != Track::Wormhole) {
+	if ((Map::HasLayers() || Map::HasShapes()) && v->type == VehicleType::Train && Train::From(v)->track != Track::Wormhole) {
 		/* The position does not tell on which layer we are, so follow the track instead. */
 		if (gp.new_tile == SurfaceTile(v->tile)) {
 			gp.new_tile = v->tile;

@@ -236,6 +236,9 @@ private:
 
 	static uint num_layers; ///< Number of layers, including the surface.
 	static bool has_layers; ///< Whether anything has been built on a layer.
+	static std::unique_ptr<uint16_t[], Tile::FreeDeleter> shapes; ///< Shapes of the tiles that do not follow from the shared corners, or 0.
+	static bool has_shapes; ///< Whether there are any such tiles.
+	static int max_shape_height; ///< The highest corner that such a tile has had.
 
 	static uint initial_land_count; ///< Initial number of land tiles on the map.
 
@@ -305,6 +308,14 @@ public:
 	[[debug_inline]] static inline bool HasLayers() { return Map::has_layers; }
 	/** Start taking the layers into account. */
 	static inline void EnableLayers() { Map::has_layers = true; }
+	/** Are there tiles with a shape of their own? @return False when all corners are shared. */
+	[[debug_inline]] static inline bool HasShapes() { return Map::has_shapes; }
+	/** Get the height that tiles with a shape of their own can have. @return The height. */
+	static inline int MaxShapeHeight() { return Map::max_shape_height; }
+	/** Start taking tiles with a shape of their own into account. @param height The height that is needed. */
+	static inline void EnableShapes(int height) { Map::has_shapes = true; Map::max_shape_height = std::max(Map::max_shape_height, height); }
+	/** Access the shape of a tile. @param tile The surface tile. @return The shape, see #MakeOwnShape. */
+	[[debug_inline]] static inline uint16_t &Shape(TileIndex tile) { return Map::shapes[tile.base()]; }
 	/** Get the height of the lowest plane. @return The height. */
 	static inline int MinLayerHeight() { return -LAYER_BASEMENT; }
 	/** Get the height of the highest plane. @return The height, below #MinLayerHeight when this map has no layers. */

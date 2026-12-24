@@ -209,6 +209,7 @@ enum class Commands : uint8_t {
 	BuildSignal, ///< build a signal
 	RemoveSignal, ///< remove a signal
 	TerraformLand, ///< terraform a tile
+	ShapeLand, ///< change the shape of squares without affecting their neighbours
 	BuildObject, ///< build an object
 	BuildObjectArea, ///< build an area of objects
 	BuildTunnel, ///< build a tunnel

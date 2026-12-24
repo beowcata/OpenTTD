@@ -19,6 +19,7 @@
 #include "company_func.h"
 #include "engine_base.h"
 #include "engine_func.h"
+#include "land_shape.h"
 #include "landscape_cmd.h"
 #include "core/random_func.hpp"
 #include "track_builder.h"
@@ -38,6 +39,10 @@
 #include "timer/timer_game_calendar.h"
 #include "town.h"
 #include "waypoint_cmd.h"
+#include "water_cmd.h"
+#include "road.h"
+#include "road_cmd.h"
+#include "newgrf_roadstop.h"
 #include "train.h"
 #include "vehicle_cmd.h"
 #include "vehicle_func.h"
@@ -290,6 +295,161 @@ static void Expect(std::string_view what, const CommandCost &cost, bool succeed 
 }
 
 /**
+ * Reshape land all over the map, and check that nothing but the chosen squares moves.
+ * @param keep Leave the result, instead of making the land even again.
+ */
+static void TestLand(bool keep)
+{
+	Randomizer random{7};
+	uint changed = 0, refused = 0, wrong = 0;
+	auto complain = [&wrong](std::string_view what, TileIndex t) {
+		if (wrong++ < 10) IConsolePrint(CC_ERROR, "{} at {}x{}", what, TileX(t), TileY(t));
+	};
+	auto check = [&](TileIndex t) {
+		const CornerHeights h = GetCornerHeights(t);
+		if (GetTileMaxZ(t) != std::ranges::max(h) || GetTileZ(t) != std::ranges::min(h)) complain("Height does not match", t);
+		if (IsTileFlat(t) != (std::ranges::max(h) == std::ranges::min(h))) complain("Flatness does not match", t);
+		if (static_cast<int>(TileHeight(t)) != h[0]) complain("Northern corner does not match", t);
+		for (uint i = 0; i < 4; i++) {
+			if (abs(h[i] - h[(i + 1) % 4]) > 1) complain("Too steep", t);
+		}
+	};
+
+	for (int round = 0; round < 6000; round++) {
+		Company::Get(_current_company)->terraform_limit = UINT32_MAX; // There is a limit per day.
+		const TileIndex tile = TileXY(4 + random.Next(Map::SizeX() - 16), 4 + random.Next(Map::SizeY() - 16));
+		const uint size = random.Next(3) == 0 ? 1 + random.Next(6) : 1;
+		const TileArea area = GetLandToolArea(tile, size);
+		const TileIndex end = area.tile + TileDiffXY(area.w - 1, area.h - 1);
+		static constexpr std::array<Slope, 4> CORNERS{SLOPE_N, SLOPE_W, SLOPE_S, SLOPE_E};
+		const Slope corners = size == 1 && random.Next(2) == 0 ? CORNERS[random.Next(4)] : SLOPE_ELEVATED;
+		const LevelMode mode = random.Next(8) == 0 ? LevelMode::Level : random.Next(5) < 3 ? LevelMode::Raise : LevelMode::Lower;
+
+		std::map<TileIndex, CornerHeights> around;
+		for (TileIndex t : TileArea(area).Expand(2)) {
+			if (!area.Contains(t)) around[t] = GetCornerHeights(t);
+		}
+		const auto test = std::get<0>(Command<Commands::ShapeLand>::Do(DoCommandFlag::Auto, end, area.tile, corners, mode));
+		if (test.Failed()) {
+			refused++;
+			continue;
+		}
+		const auto done = std::get<0>(Command<Commands::ShapeLand>::Do(DEMO_FLAGS, end, area.tile, corners, mode));
+		if (done.Failed() || done.GetCost() != test.GetCost()) complain("The test said something else", tile);
+		changed++;
+		for (TileIndex t : area) check(t);
+		for (const auto &[t, h] : around) {
+			if (GetCornerHeights(t) != h) complain("A neighbour moved", t);
+		}
+	}
+
+	uint own = 0, cliffs = 0, seen = 0;
+	for (TileIndex t : Map::Iterate()) {
+		if (!IsValidTile(t)) continue;
+		check(t);
+		if (HasOwnShape(t)) own++;
+		for (DiagDirection dir : {DiagDirection::SE, DiagDirection::SW}) {
+			if (!IsValidTile(t + TileOffsByDiagDir(dir))) continue;
+			const bool cliff = IsCliffBetween(t, dir);
+			if (cliff) cliffs++;
+			if (cliff != IsCliffBetween(t + TileOffsByDiagDir(dir), ReverseDiagDir(dir))) complain("Cliff on one side only", t);
+			if (cliff && TrackStep(t, dir) == t + TileOffsByDiagDir(dir)) complain("A way over a cliff", t);
+			seen++;
+		}
+	}
+	IConsolePrint(CC_INFO, "Changed {}, refused {}: {} squares with their own shape, {} cliffs", changed, refused, own, cliffs);
+	ExpectTrue(fmt::format("Land is as it should be ({} mistakes)", wrong), wrong == 0 && changed > 1000 && own > 500 && cliffs > 500);
+	if (keep) return;
+
+	/* An even piece of land has to become ordinary land again. */
+	uint tried = 0, left = 0;
+	for (int i = 0; i < 400; i++) {
+		Company::Get(_current_company)->terraform_limit = UINT32_MAX;
+		const TileArea area = GetLandToolArea(TileXY(12 + random.Next(Map::SizeX() - 24), 12 + random.Next(Map::SizeY() - 24)), 8);
+		const TileIndex end = area.tile + TileDiffXY(area.w - 1, area.h - 1);
+		if (std::get<0>(Command<Commands::ShapeLand>::Do(DEMO_FLAGS, end, area.tile, SLOPE_ELEVATED, LevelMode::Level)).Failed()) continue;
+		tried++;
+		for (TileIndex t : TileArea(area.tile + TileDiffXY(1, 1), end - TileDiffXY(1, 1))) {
+			if (HasOwnShape(t)) left++;
+		}
+	}
+	ExpectTrue(fmt::format("Levelled land is ordinary again ({} areas, {} squares left)", tried, left), tried > 5 && left == 0);
+}
+
+static uint _cliff_x = 0; ///< Where the vehicles have to stop.
+
+/** Send a bus and a ship to somewhere above a cliff, with a road and a canal that go right up to it on both sides. */
+static void TestVehiclesAtCliff()
+{
+	Company::Get(_current_company)->terraform_limit = UINT32_MAX;
+	auto usable = [](const TileArea &area) {
+		for (TileIndex t : area) {
+			if (!IsTileType(t, TileType::Clear) && !IsTileType(t, TileType::Trees)) return false;
+		}
+		return true;
+	};
+	for (TileIndex start : Map::Iterate()) {
+		if (TileX(start) < 6 || TileX(start) + 20 > Map::MaxX() || TileY(start) < 6 || TileY(start) + 12 > Map::MaxY()) continue;
+		const TileArea low(start, 6, 4);
+		const TileArea high(start + TileDiffXY(6, 0), 6, 4);
+		if (!usable(low) || !usable(high)) continue;
+		auto shape = [](const TileArea &area, LevelMode mode) {
+			return DemoCheck("Shape", std::get<0>(Command<Commands::ShapeLand>::Do(DEMO_FLAGS, area.tile + TileDiffXY(area.w - 1, area.h - 1), area.tile, SLOPE_ELEVATED, mode)));
+		};
+		std::ignore = std::get<0>(Command<Commands::ShapeLand>::Do(DEMO_FLAGS, high.tile + TileDiffXY(5, 3), low.tile, SLOPE_ELEVATED, LevelMode::Level)); // Fails when it is level already.
+		if (!shape(high, LevelMode::Raise) || !shape(high, LevelMode::Raise)) continue;
+		_cliff_x = TileX(high.tile);
+
+		/* The road, with a depot at the side. */
+		const RoadType rt = ROADTYPE_ROAD;
+		auto road = [&](int x) { return start + TileDiffXY(x, 0); };
+		for (int x = 0; x < 12; x++) DemoCheck("Road", Command<Commands::BuildRoad>::Do(DEMO_FLAGS, road(x), ROAD_X, rt, {}, TownID::Invalid()));
+		DemoCheck("Road to the depot", Command<Commands::BuildRoad>::Do(DEMO_FLAGS, road(2), RoadBits{RoadBit::SE}, rt, {}, TownID::Invalid()));
+		DemoCheck("Road depot", Command<Commands::BuildRoadDepot>::Do(DEMO_FLAGS, road(2) + TileDiffXY(0, 1), rt, DiagDirection::NW));
+		std::array<TileIndex, 2> stops{road(4), road(9)};
+		for (TileIndex t : stops) DemoCheck("Bus stop", Command<Commands::BuildRoadStop>::Do(DEMO_FLAGS, t, 1, 1, RoadStopType::Bus, true, DiagDirection::NE, rt, ROADSTOP_CLASS_DFLT, 0, NEW_STATION, true));
+
+		/* The canal, with its depot and a buoy at both ends. */
+		const TileIndex canal = start + TileDiffXY(0, 3);
+		DemoCheck("Canal", Command<Commands::BuildCanal>::Do(DEMO_FLAGS, canal + TileDiffXY(11, 0), canal, WaterClass::Canal, false));
+		DemoCheck("Ship depot", Command<Commands::BuildShipDepot>::Do(DEMO_FLAGS, canal, Axis::X));
+		for (int x : {3, 9}) DemoCheck("Buoy", Command<Commands::BuildBuoy>::Do(DEMO_FLAGS, canal + TileDiffXY(x, 0)));
+
+		auto buy = [](VehicleType type, TileIndex depot) -> Vehicle * {
+			for (const Engine *e : Engine::IterateType(type)) {
+				if (!IsEngineBuildable(e->index, type, _current_company)) continue;
+				if (type == VehicleType::Road && RoadTypeIsTram(e->VehInfo<RoadVehicleInfo>().roadtype)) continue;
+				auto [cost, id, capacity, mail, cargo] = Command<Commands::BuildVehicle>::Do(DEMO_FLAGS, depot, e->index, true, INVALID_CARGO, ClientID::Invalid);
+				if (cost.Succeeded()) return Vehicle::Get(id);
+			}
+			return nullptr;
+		};
+		Vehicle *bus = buy(VehicleType::Road, road(2) + TileDiffXY(0, 1));
+		Vehicle *ship = buy(VehicleType::Ship, canal);
+		ExpectTrue("Bought a bus and a ship", bus != nullptr && ship != nullptr);
+		if (bus == nullptr || ship == nullptr) return;
+		VehicleOrderID nr = 0;
+		for (TileIndex t : stops) {
+			Order o{};
+			o.MakeGoToStation(GetStationIndex(t));
+			o.SetStopLocation(OrderStopLocation::FarEnd);
+			DemoCheck("Bus order", Command<Commands::InsertOrder>::Do(DEMO_FLAGS, bus->index, nr++, o));
+		}
+		nr = 0;
+		for (int x : {3, 9}) {
+			Order o{};
+			o.MakeGoToWaypoint(GetStationIndex(canal + TileDiffXY(x, 0)));
+			DemoCheck("Ship order", Command<Commands::InsertOrder>::Do(DEMO_FLAGS, ship->index, nr++, o));
+		}
+		DemoCheck("Start the bus", Command<Commands::StartStopVehicle>::Do(DEMO_FLAGS, bus->index, false));
+		DemoCheck("Start the ship", Command<Commands::StartStopVehicle>::Do(DEMO_FLAGS, ship->index, false));
+		ExpectTrue(fmt::format("Cliff at {}", _cliff_x), IsCliffBetween(road(5), DiagDirection::SW) && IsCliffBetween(canal + TileDiffXY(5, 0), DiagDirection::SW));
+		return;
+	}
+	ExpectTrue("Found room", false);
+}
+
+/**
  * Let the track builder wander over the map, and check after each piece that it is connected in the way that was promised.
  * In the end everything is removed again, which has to lead back over exactly the same places.
  * @param rt The type of rail.
@@ -447,7 +607,7 @@ static void TestTrainThroughHill(RailType rt)
 static bool ConLayerTest(std::span<std::string_view> argv)
 {
 	if (argv.size() != 2) {
-		IConsolePrint(CC_HELP, "Test the layers, after 'layer_demo'. Usage: 'layer_test <build|station|electric|rebuild|builder|hill|bankrupt>'.");
+		IConsolePrint(CC_HELP, "Test the layers, after 'layer_demo'. Usage: 'layer_test <build|station|electric|rebuild|builder|hill|land|cliffs|vehicles|bankrupt>'.");
 		return true;
 	}
 	if (_demo_site.middle == INVALID_TILE || !Company::IsValidID(_demo_company)) {
@@ -525,6 +685,18 @@ static bool ConLayerTest(std::span<std::string_view> argv)
 	} else if (argv[1] == "hill") {
 		AutoRestoreBackup local_company(_local_company, _demo_company);
 		TestTrainThroughHill(s.rt);
+	} else if (argv[1] == "land" || argv[1] == "cliffs") {
+		TestLand(argv[1] == "cliffs");
+	} else if (argv[1] == "vehicles") {
+		TestVehiclesAtCliff();
+	} else if (argv[1] == "watch") {
+		uint over = 0;
+		for (const Vehicle *v : Vehicle::Iterate()) {
+			if (v->type != VehicleType::Road && v->type != VehicleType::Ship) continue;
+			IConsolePrint(CC_INFO, "{} at {}x{} height {} (cliff at {}) speed {}", v->type == VehicleType::Road ? "Bus" : "Ship", TileX(v->tile), TileY(v->tile), GetTileZ(v->tile), _cliff_x, v->cur_speed);
+			if (TileX(v->tile) >= _cliff_x) over++;
+		}
+		ExpectTrue("Nothing went over the cliff", over == 0);
 	} else if (argv[1] == "bankrupt") {
 		/* Nothing may be left when the company disappears. */
 		_current_company = OWNER_DEITY;
@@ -547,6 +719,13 @@ static bool ConLayerStatus(std::span<std::string_view> argv)
 		IConsolePrint(CC_HELP, "Show the trains and stations with their heights. Usage: 'layer_status'.");
 		return true;
 	}
+	uint own = 0;
+	uint32_t sum = 0;
+	for (TileIndex t : Map::Iterate()) {
+		if (HasOwnShape(t)) own++;
+		sum = sum * 31 + GetOwnShape(t);
+	}
+	IConsolePrint(CC_DEFAULT, "Squares with their own shape: {}, checksum {:08x}", own, sum);
 	for (const Train *t : Train::Iterate()) {
 		if (!t->IsFrontEngine()) continue;
 		IConsolePrint(CC_DEFAULT, "Train {} at {}x{} height {} speed {} order {} profit {}{}{}", t->unitnumber, TileX(t->tile), TileY(t->tile), GetTileZ(t->tile), t->cur_speed,

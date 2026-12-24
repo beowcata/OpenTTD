@@ -26,6 +26,7 @@
 #include "../goal_cmd.h"
 #include "../group_cmd.h"
 #include "../industry_cmd.h"
+#include "../land_shape.h"
 #include "../landscape_cmd.h"
 #include "../league_cmd.h"
 #include "../misc_cmd.h"

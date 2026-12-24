@@ -5409,6 +5409,35 @@ STR_ERROR_BRIDGE_TOO_LOW_FOR_OBJECT                             :bridge is {HEIG
 STR_ERROR_CAN_T_BUILD_TUNNEL_HERE                               :Can't build tunnel here...
 STR_ERROR_SITE_UNSUITABLE_FOR_TUNNEL                            :site unsuitable for tunnel entrance
 STR_ERROR_MUST_DEMOLISH_TUNNEL_FIRST                            :must demolish tunnel first
+# Land tool
+STR_LAND_TOOL_OPEN_TOOLTIP                                      :{BLACK}Shape the land: raise and lower whole squares or single corners, and level areas
+STR_LAND_TOOL_CAPTION                                           :Shape land
+STR_LAND_TOOL_SHAPE                                             :{BLACK}Drag up/down
+STR_LAND_TOOL_SHAPE_TOOLTIP                                     :{BLACK}Press on the land and move the mouse up or down to raise or lower it. Near a corner this moves only that corner, and otherwise the whole square
+STR_LAND_TOOL_LEVEL                                             :{BLACK}Level
+STR_LAND_TOOL_LEVEL_TOOLTIP                                     :{BLACK}Drag over an area to make it as high as the square where you started
+STR_LAND_TOOL_RAISE                                             :{BLACK}Raise
+STR_LAND_TOOL_RAISE_TOOLTIP                                     :{BLACK}Click to raise the land by one level. Hold to keep going
+STR_LAND_TOOL_LOWER                                             :{BLACK}Lower
+STR_LAND_TOOL_LOWER_TOOLTIP                                     :{BLACK}Click to lower the land by one level. Hold to keep going
+STR_LAND_TOOL_SMALLER                                           :{BLACK}-
+STR_LAND_TOOL_LARGER                                            :{BLACK}+
+STR_LAND_TOOL_SIZE                                              :{BLACK}{NUM} x {NUM}
+STR_LAND_TOOL_SIZE_TOOLTIP                                      :{BLACK}Number of squares to change at once
+STR_LAND_TOOL_SMOOTH                                            :{BLACK}Slope the land around it
+STR_LAND_TOOL_SMOOTH_TOOLTIP                                    :{BLACK}Off: only the chosen squares move, and leave cliffs where they do not meet their neighbours. On: the land around them comes along, to make gentle slopes
+STR_LAND_TOOL_STATUS                                            :{BLACK}{STRING}{}Raise: {RAW_STRING}{}Lower: {RAW_STRING}
+STR_LAND_TOOL_WHOLE                                             :Whole square
+STR_LAND_TOOL_CORNER                                            :One corner
+STR_LAND_TOOL_AREA                                              :Area
+STR_LAND_TOOL_COST                                              :{CURRENCY_LONG}
+STR_LAND_TOOL_NOT_POSSIBLE                                      :not possible
+STR_LAND_TOOL_HINT_SHAPE                                        :{BLACK}Press on the land and move the mouse up or down
+STR_LAND_TOOL_HINT_CLICK                                        :{BLACK}Click on the land. Hold to keep going
+STR_LAND_TOOL_HINT_LEVEL                                        :{BLACK}Drag over the area to level, starting where the height is right
+STR_LAND_TOOL_HINT_IDLE                                         :{BLACK}Choose what to do
+STR_ERROR_MAP_TOO_LARGE_FOR_CLIFFS                              :this map is too large for squares with their own height
+
 # Track builder
 STR_TRACK_BUILDER_OPEN_TOOLTIP                                  :{BLACK}Build track piece by piece, on the ground, below it or above it. Also click on existing track to go on from there
 STR_TRACK_BUILDER_CAPTION                                       :Build track: {STRING}

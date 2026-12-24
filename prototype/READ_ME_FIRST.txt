@@ -18,6 +18,11 @@ BUILD
 "Down" takes you below ground, "Up" onto a bridge. "Level" goes straight through hills.
 Click on any track you have built to go on from there. "Remove piece" works like backspace.
 
+SHAPE THE LAND
+Open the landscaping toolbar and click the first button. Press on a square and move the mouse up or down.
+Near a corner only that corner moves. Use + and - for larger areas.
+Track that is built level into a cliff becomes a tunnel.
+
 LOOK AROUND
 [  one level down     ]  one level up     \  back to the surface
 While looking at a level, the normal railway tools (stations, depots, signals) build there.

@@ -37,6 +37,9 @@ static T *AllocateSparse(size_t count)
 
 /* static */ uint Map::num_layers = 1; ///< Number of layers, including the surface.
 /* static */ bool Map::has_layers; ///< Whether anything has been built on a layer.
+/* static */ std::unique_ptr<uint16_t[], Tile::FreeDeleter> Map::shapes; ///< Shapes of tiles that do not follow from the shared corners.
+/* static */ bool Map::has_shapes; ///< Whether there are any such tiles.
+/* static */ int Map::max_shape_height; ///< The highest corner that such a tile has had.
 
 /* static */ uint Map::initial_land_count; ///< Initial number of land tiles on the map.
 
@@ -78,13 +81,16 @@ static T *AllocateSparse(size_t count)
 #endif
 	Map::num_layers = Map::size <= MAX_LAYERED_SIZE ? 64 : 1;
 	Map::has_layers = false;
+	Map::has_shapes = false;
+	Map::max_shape_height = 0;
 
 	/* Free the old map first; there may not be room for two. */
 	Tile::base_tiles.reset();
 	Tile::extended_tiles.reset();
 	Tile::base_tiles.reset(AllocateSparse<Tile::TileBase>(Map::TotalSize()));
 	Tile::extended_tiles.reset(AllocateSparse<Tile::TileExtended>(Map::TotalSize()));
-	if (Tile::base_tiles == nullptr || Tile::extended_tiles == nullptr) FatalError("Out of memory. Cannot allocate the map");
+	Map::shapes.reset(AllocateSparse<uint16_t>(Map::size));
+	if (Map::shapes == nullptr || Tile::base_tiles == nullptr || Tile::extended_tiles == nullptr) FatalError("Out of memory. Cannot allocate the map");
 
 	AllocateWaterRegions();
 }

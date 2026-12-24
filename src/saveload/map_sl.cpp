@@ -402,6 +402,42 @@ struct MAP8ChunkHandler : ChunkHandler {
 	}
 };
 
+/** Tiles with a shape of their own, that does not follow from the shared corners. */
+struct SHAPChunkHandler : ChunkHandler {
+	SHAPChunkHandler() : ChunkHandler("SHAP", ChunkType::Riff) {}
+
+	static constexpr size_t RECORD_SIZE = 6; ///< Tile index and shape.
+
+	void Load() const override
+	{
+		for (size_t left = SlGetFieldLength() / RECORD_SIZE; left != 0; left--) {
+			uint32_t index = 0;
+			for (int i = 0; i < 4; i++) index = index << 8 | SlReadByte();
+			uint16_t shape = SlReadByte() << 8;
+			shape |= SlReadByte();
+			if (index >= Map::Size() || !HasBit(shape, 15)) SlErrorCorrupt("Invalid shape");
+			Map::Shape(TileIndex{index}) = shape;
+			Map::EnableShapes(OwnShapeZ(shape) + 2);
+		}
+	}
+
+	void Save() const override
+	{
+		size_t count = 0;
+		for (TileIndex t : Map::Iterate()) {
+			if (GetOwnShape(t) != 0) count++;
+		}
+		SlSetLength(count * RECORD_SIZE);
+		for (TileIndex t : Map::Iterate()) {
+			const uint16_t shape = GetOwnShape(t);
+			if (shape == 0) continue;
+			for (int i = 24; i >= 0; i -= 8) SlWriteByte(GB(t.base(), i, 8));
+			SlWriteByte(GB(shape, 8, 8));
+			SlWriteByte(GB(shape, 0, 8));
+		}
+	}
+};
+
 static const MAPSChunkHandler MAPS;
 static const MAPTChunkHandler MAPT;
 static const MAPHChunkHandler MAPH;
@@ -414,6 +450,7 @@ static const MAPEChunkHandler MAPE;
 static const MAP7ChunkHandler MAP7;
 static const MAP8ChunkHandler MAP8;
 static const LAYRChunkHandler LAYR;
+static const SHAPChunkHandler SHAP;
 static const ChunkHandlerRef map_chunk_handlers[] = {
 	MAPS,
 	MAPT,
@@ -427,6 +464,7 @@ static const ChunkHandlerRef map_chunk_handlers[] = {
 	MAP7,
 	MAP8,
 	LAYR,
+	SHAP,
 };
 
 extern const ChunkHandlerTable _map_chunk_handlers(map_chunk_handlers);

@@ -16,6 +16,38 @@
 #include "settings_type.h"
 
 /**
+ * Get the shape of a tile that does not follow from the shared corners.
+ * @param tile The tile.
+ * @return The shape, see #MakeOwnShape, or 0 for all other tiles.
+ */
+[[debug_inline]] static inline uint16_t GetOwnShape(TileIndex tile)
+{
+	return Map::HasShapes() && !IsLayerTile(tile) ? Map::Shape(tile) : 0;
+}
+
+/**
+ * Make the value that stores the shape of a tile.
+ * @param slope The slope.
+ * @param z The height of the lowest corner.
+ * @return The value, which is never 0.
+ */
+inline uint16_t MakeOwnShape(Slope slope, int z) { return 0x8000 | static_cast<uint16_t>(slope) << 8 | static_cast<uint16_t>(z); }
+/** Get the slope from the shape of a tile. @param shape The shape. @return The slope. */
+inline Slope OwnShapeSlope(uint16_t shape) { return static_cast<Slope>(GB(shape, 8, 5)); }
+/** Get the height from the shape of a tile. @param shape The shape. @return The height of the lowest corner. */
+inline int OwnShapeZ(uint16_t shape) { return GB(shape, 0, 8); }
+
+/**
+ * Get the height of the corner that a tile shares with the tiles north of it. Tiles with their own shape do not use it.
+ * @param tile The surface tile.
+ * @return The height.
+ */
+[[debug_inline]] static inline uint SharedCornerHeight(Tile tile)
+{
+	return tile.height();
+}
+
+/**
  * Returns the height of a tile
  *
  * This function returns the height of the northern corner of a tile.
@@ -30,6 +62,10 @@
 {
 	assert(tile < Map::TotalSize());
 	if (IsLayerTile(tile)) return static_cast<uint>(std::max(0, LayerHeight(tile))); // The byte is used for ramps there.
+	if (uint16_t shape = GetOwnShape(tile); shape != 0) {
+		const Slope slope = OwnShapeSlope(shape);
+		return OwnShapeZ(shape) + ((slope & SLOPE_N) != 0 ? 1 : 0) + (slope == SLOPE_STEEP_N ? 1 : 0);
+	}
 	return tile.height();
 }
 

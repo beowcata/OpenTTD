@@ -452,6 +452,12 @@ enum class WindowClass : uint16_t {
 	BuildTrackPieces,
 
 	/**
+	 * Shape the land; %Window numbers:
+	 *   - 0 = #LandToolWidgets
+	 */
+	LandTool,
+
+	/**
 	 * Found a town; %Window numbers:
 	 *   - 0 = #TownFoundingWidgets
 	 */

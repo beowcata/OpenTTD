@@ -249,6 +249,9 @@ add_files(
     ini_load.cpp
     ini_type.h
     intro_gui.cpp
+    land_shape.cpp
+    land_shape.h
+    land_tool_gui.cpp
     landscape.cpp
     landscape.h
     landscape_cmd.h

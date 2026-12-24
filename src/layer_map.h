@@ -57,14 +57,14 @@ inline bool IsLayerTileEmpty(TileIndex t)
 TileIndex LayeredStep(TileIndex tile, DiagDirection dir);
 
 /**
- * Get the tile that track continues on when leaving a tile. Use this rather than TileAddByDiagDir wherever rails are followed.
+ * Get the tile that track continues on when leaving a tile. Use this rather than TileAddByDiagDir wherever tracks are followed.
  * @param tile The tile being left.
  * @param dir The direction in which it is left.
- * @return The next tile, which may be on another layer.
+ * @return The next tile, which may be on another layer. At a cliff, that is an empty tile on a layer.
  */
 inline TileIndex TrackStep(TileIndex tile, DiagDirection dir)
 {
-	if (!Map::HasLayers()) return TileAddByDiagDir(tile, dir);
+	if (!Map::HasLayers() && !Map::HasShapes()) return TileAddByDiagDir(tile, dir);
 	return LayeredStep(tile, dir);
 }
 
@@ -76,7 +76,7 @@ Money GetLayerBuildCost(TileIndex tile);
 TileArea SurfaceArea(TileArea area);
 bool IsLayerDeckAbove(TileIndex surface);
 bool IsLayerTileInWay(TileIndex surface, int z);
-DiagDirection GuessRampDirection(TileIndex tile, DiagDirection preferred);
+bool HasTrackToEdge(TileIndex tile, DiagDirection edge);
 
 /** Height of the plane that is shown and built on, or #LAYER_VIEW_OFF for the ordinary view. Local to each client. */
 extern int _layer_view;

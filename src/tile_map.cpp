@@ -57,16 +57,17 @@ static std::tuple<Slope, int> GetTileSlopeGivenHeight(int hnorth, int hwest, int
 std::tuple<Slope, int> GetTileSlopeZ(TileIndex tile)
 {
 	if (IsLayerTile(tile)) return {IsLayerRamp(tile) ? InclinedSlope(GetLayerRampDirection(tile)) : SLOPE_FLAT, LayerHeight(tile)};
+	if (uint16_t shape = GetOwnShape(tile); shape != 0) return {OwnShapeSlope(shape), OwnShapeZ(shape)};
 
 	uint x1 = TileX(tile);
 	uint y1 = TileY(tile);
 	uint x2 = std::min(x1 + 1, Map::MaxX());
 	uint y2 = std::min(y1 + 1, Map::MaxY());
 
-	int hnorth = TileHeight(tile);           // Height of the North corner.
-	int hwest  = TileHeight(TileXY(x2, y1)); // Height of the West corner.
-	int heast  = TileHeight(TileXY(x1, y2)); // Height of the East corner.
-	int hsouth = TileHeight(TileXY(x2, y2)); // Height of the South corner.
+	int hnorth = SharedCornerHeight(tile);           // Height of the North corner.
+	int hwest  = SharedCornerHeight(TileXY(x2, y1)); // Height of the West corner.
+	int heast  = SharedCornerHeight(TileXY(x1, y2)); // Height of the East corner.
+	int hsouth = SharedCornerHeight(TileXY(x2, y2)); // Height of the South corner.
 
 	return GetTileSlopeGivenHeight(hnorth, hwest, heast, hsouth);
 }
@@ -80,6 +81,11 @@ std::tuple<Slope, int> GetTileSlopeZ(TileIndex tile)
  */
 std::tuple<Slope, int> GetTilePixelSlopeOutsideMap(int x, int y)
 {
+	if (Map::HasShapes() && IsInsideBS(x, 0, Map::SizeX()) && IsInsideBS(y, 0, Map::SizeY())) {
+		auto [slope, z] = GetTileSlopeZ(TileXY(x, y));
+		return {slope, z * TILE_HEIGHT};
+	}
+
 	int hnorth = TileHeightOutsideMap(x,     y);     // N corner.
 	int hwest  = TileHeightOutsideMap(x + 1, y);     // W corner.
 	int heast  = TileHeightOutsideMap(x,     y + 1); // E corner.
@@ -102,16 +108,21 @@ bool IsTileFlat(TileIndex tile, int *h)
 		if (h != nullptr) *h = LayerHeight(tile);
 		return true;
 	}
+	if (uint16_t shape = GetOwnShape(tile); shape != 0) {
+		if (OwnShapeSlope(shape) != SLOPE_FLAT) return false;
+		if (h != nullptr) *h = OwnShapeZ(shape);
+		return true;
+	}
 
 	uint x1 = TileX(tile);
 	uint y1 = TileY(tile);
 	uint x2 = std::min(x1 + 1, Map::MaxX());
 	uint y2 = std::min(y1 + 1, Map::MaxY());
 
-	uint z = TileHeight(tile);
-	if (TileHeight(TileXY(x2, y1)) != z) return false;
-	if (TileHeight(TileXY(x1, y2)) != z) return false;
-	if (TileHeight(TileXY(x2, y2)) != z) return false;
+	uint z = SharedCornerHeight(tile);
+	if (SharedCornerHeight(TileXY(x2, y1)) != z) return false;
+	if (SharedCornerHeight(TileXY(x1, y2)) != z) return false;
+	if (SharedCornerHeight(TileXY(x2, y2)) != z) return false;
 
 	if (h != nullptr) *h = z;
 	return true;
@@ -125,6 +136,7 @@ bool IsTileFlat(TileIndex tile, int *h)
 int GetTileZ(TileIndex tile)
 {
 	if (IsLayerTile(tile)) return LayerHeight(tile);
+	if (uint16_t shape = GetOwnShape(tile); shape != 0) return OwnShapeZ(shape);
 
 	uint x1 = TileX(tile);
 	uint y1 = TileY(tile);
@@ -132,10 +144,10 @@ int GetTileZ(TileIndex tile)
 	uint y2 = std::min(y1 + 1, Map::MaxY());
 
 	return std::min({
-		TileHeight(tile),           // N corner
-		TileHeight(TileXY(x2, y1)), // W corner
-		TileHeight(TileXY(x1, y2)), // E corner
-		TileHeight(TileXY(x2, y2)), // S corner
+		SharedCornerHeight(tile),           // N corner
+		SharedCornerHeight(TileXY(x2, y1)), // W corner
+		SharedCornerHeight(TileXY(x1, y2)), // E corner
+		SharedCornerHeight(TileXY(x2, y2)), // S corner
 	});
 }
 
@@ -147,6 +159,7 @@ int GetTileZ(TileIndex tile)
 int GetTileMaxZ(TileIndex t)
 {
 	if (IsLayerTile(t)) return LayerHeight(t) + (IsLayerRamp(t) ? 1 : 0);
+	if (uint16_t shape = GetOwnShape(t); shape != 0) return OwnShapeZ(shape) + GetSlopeMaxZ(OwnShapeSlope(shape));
 
 	uint x1 = TileX(t);
 	uint y1 = TileY(t);
@@ -154,9 +167,9 @@ int GetTileMaxZ(TileIndex t)
 	uint y2 = std::min(y1 + 1, Map::MaxY());
 
 	return std::max({
-		TileHeight(t),              // N corner
-		TileHeight(TileXY(x2, y1)), // W corner
-		TileHeight(TileXY(x1, y2)), // E corner
-		TileHeight(TileXY(x2, y2)), // S corner
+		SharedCornerHeight(t),              // N corner
+		SharedCornerHeight(TileXY(x2, y1)), // W corner
+		SharedCornerHeight(TileXY(x1, y2)), // E corner
+		SharedCornerHeight(TileXY(x2, y2)), // S corner
 	});
 }

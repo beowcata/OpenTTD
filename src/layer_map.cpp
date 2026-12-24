@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "layer_map.h"
+#include "land_shape.h"
 #include "landscape.h"
 #include "rail_map.h"
 #include "rail.h"
@@ -53,7 +54,23 @@ static bool GetSurfaceEdgeHeight(TileIndex tile, DiagDirection edge, int &height
 }
 
 /**
- * Implementation of #TrackStep for maps that use layers.
+ * Go from one surface tile to the next, unless there is a cliff.
+ * @param tile The tile being left.
+ * @param dir The direction in which it is left.
+ * @return The next tile, or an empty tile above it.
+ */
+static TileIndex SurfaceStep(TileIndex tile, DiagDirection dir)
+{
+	const TileIndex next = tile + TileOffsByDiagDir(dir);
+	if (!IsCliffBetween(tile, dir)) return next;
+	for (int h = Map::MaxLayerHeight(); h > Map::MinLayerHeight(); h--) {
+		if (IsLayerTileEmpty(LayerTile(next, h))) return LayerTile(next, h);
+	}
+	return next;
+}
+
+/**
+ * Implementation of #TrackStep for maps that use layers or have cliffs.
  * @param tile The tile being left.
  * @param dir The direction in which it is left.
  * @return The next tile.
@@ -69,7 +86,7 @@ TileIndex LayeredStep(TileIndex tile, DiagDirection dir)
 		edge = LayerHeight(tile);
 		if (IsLayerRamp(tile) && GetLayerRampDirection(tile) == dir) edge++;
 	} else if (!GetSurfaceEdgeHeight(tile, dir, edge)) {
-		return next;
+		return SurfaceStep(tile, dir);
 	}
 
 	/* Something on the plane at that height, or the top of a ramp on the plane below? */
@@ -79,7 +96,7 @@ TileIndex LayeredStep(TileIndex tile, DiagDirection dir)
 	if (!IsLayerTileEmpty(below) && IsLayerRamp(below) && GetLayerRampDirection(below) == back) return below;
 
 	/* From the surface to the surface, or out into the open. */
-	if (!IsLayerTile(tile)) return next;
+	if (!IsLayerTile(tile)) return SurfaceStep(tile, dir);
 	int surface_edge;
 	if (GetSurfaceEdgeHeight(next, back, surface_edge) && surface_edge == edge) return next;
 	return level == INVALID_TILE ? next : level;
@@ -297,7 +314,7 @@ CommandCost CmdBuildTrackRamp(DoCommandFlags flags, TileIndex tile, RailType rai
  * @param edge The edge.
  * @return True iff so.
  */
-static bool HasTrackToEdge(TileIndex tile, DiagDirection edge)
+bool HasTrackToEdge(TileIndex tile, DiagDirection edge)
 {
 	if (tile == INVALID_TILE) return false;
 	if (IsTileType(tile, TileType::Station)) return HasStationRail(tile) && GetRailStationAxis(tile) == DiagDirToAxis(edge);
@@ -306,37 +323,6 @@ static bool HasTrackToEdge(TileIndex tile, DiagDirection edge)
 		if (TrackdirToExitdir(TrackToTrackdir(track)) == edge || TrackdirToExitdir(ReverseTrackdir(TrackToTrackdir(track))) == edge) return true;
 	}
 	return false;
-}
-
-/**
- * Work out which way a new ramp should go up from the track around it.
- * @param tile Layer tile where the ramp is going to be.
- * @param preferred The direction to use when the surroundings are not clear about it.
- * @return The uphill direction.
- */
-DiagDirection GuessRampDirection(TileIndex tile, DiagDirection preferred)
-{
-	if (!IsLayerTile(tile)) return preferred;
-	const int z = LayerHeight(tile);
-	uint best = 0;
-	DiagDirection result = preferred;
-
-	for (DiagDirection up : {DiagDirection::NE, DiagDirection::SE, DiagDirection::SW, DiagDirection::NW}) {
-		/* Look for track at the low end and at the high end, on the planes as well as on the surface. */
-		auto connects = [&](DiagDirection side, int height) {
-			TileIndex next = SurfaceTile(tile) + TileOffsByDiagDir(side);
-			const DiagDirection back = ReverseDiagDir(side);
-			if (HasTrackToEdge(LayerTile(next, height), back)) return true;
-			int edge;
-			return GetSurfaceEdgeHeight(next, back, edge) && edge == height && HasTrackToEdge(next, back);
-		};
-		uint score = (connects(ReverseDiagDir(up), z) ? 1 : 0) + (connects(up, z + 1) ? 1 : 0);
-		if (score > best || (score == best && score > 0 && up == preferred)) {
-			best = score;
-			result = up;
-		}
-	}
-	return result;
 }
 
 /**

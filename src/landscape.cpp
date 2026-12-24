@@ -143,6 +143,26 @@ Point InverseRemapCoords2(int x, int y, bool clamp_to_map, bool *clamped)
 		return pt;
 	}
 
+	if (Map::HasShapes()) {
+		/* There may be cliffs, so follow the line of sight down until it meets the ground. */
+		const int edge_x = Map::MaxX() * TILE_SIZE - 1;
+		const int edge_y = Map::MaxY() * TILE_SIZE - 1;
+		Point hit = pt;
+		for (int height = _settings_game.construction.map_height_limit * TILE_HEIGHT; height >= 0; height -= 2) {
+			hit = {pt.x + height / 2, pt.y + height / 2};
+			if (hit.x < 0 || hit.y < 0 || hit.x > edge_x || hit.y > edge_y) continue;
+			if (GetSlopePixelZ(hit.x, hit.y) >= height) break;
+		}
+		if (clamp_to_map) {
+			const int lowest = _settings_game.construction.freeform_edges ? TILE_SIZE : 0;
+			const Point old = hit;
+			hit.x = Clamp(hit.x, lowest, edge_x);
+			hit.y = Clamp(hit.y, lowest, edge_y);
+			if (clamped != nullptr) *clamped = hit.x != old.x || hit.y != old.y;
+		}
+		return hit;
+	}
+
 	const uint min_coord = _settings_game.construction.freeform_edges ? TILE_SIZE : 0;
 	const uint max_x = Map::MaxX() * TILE_SIZE - 1;
 	const uint max_y = Map::MaxY() * TILE_SIZE - 1;

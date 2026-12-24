@@ -26,6 +26,7 @@
 #include "table/strings.h"
 
 #include "layer_map.h"
+#include "land_shape.h"
 
 #include "safeguards.h"
 
@@ -50,7 +51,7 @@ struct TerraformerState {
 static int TerraformGetHeightOfTile(const TerraformerState *ts, TileIndex tile)
 {
 	TileIndexToHeightMap::const_iterator it = ts->tile_to_new_height.find(tile);
-	return it != ts->tile_to_new_height.end() ? it->second : TileHeight(tile);
+	return it != ts->tile_to_new_height.end() ? it->second : SharedCornerHeight(tile);
 }
 
 /**
@@ -173,6 +174,9 @@ static std::tuple<CommandCost, TileIndex> TerraformTileHeight(TerraformerState *
  */
 std::tuple<CommandCost, Money, TileIndex> CmdTerraformLand(DoCommandFlags flags, TileIndex tile, Slope slope, bool dir_up)
 {
+	/* This tile does not use the shared corners. */
+	if (tile < Map::Size() && HasOwnShape(tile) && slope != SLOPE_FLAT) return Command<Commands::ShapeLand>::Do(flags, tile, tile, slope & SLOPE_ELEVATED, dir_up ? LevelMode::Raise : LevelMode::Lower);
+
 	CommandCost total_cost(ExpensesType::Construction);
 	int direction = (dir_up ? 1 : -1);
 	TerraformerState ts;
@@ -180,28 +184,28 @@ std::tuple<CommandCost, Money, TileIndex> CmdTerraformLand(DoCommandFlags flags,
 	/* Compute the costs and the terraforming result in a model of the landscape */
 	if ((slope & SLOPE_W) != 0 && tile + TileDiffXY(1, 0) < Map::Size()) {
 		TileIndex t = tile + TileDiffXY(1, 0);
-		auto [cost, err_tile] = TerraformTileHeight(&ts, t, TileHeight(t) + direction);
+		auto [cost, err_tile] = TerraformTileHeight(&ts, t, SharedCornerHeight(t) + direction);
 		if (cost.Failed()) return { cost, 0, err_tile };
 		total_cost.AddCost(cost.GetCost());
 	}
 
 	if ((slope & SLOPE_S) != 0 && tile + TileDiffXY(1, 1) < Map::Size()) {
 		TileIndex t = tile + TileDiffXY(1, 1);
-		auto [cost, err_tile] = TerraformTileHeight(&ts, t, TileHeight(t) + direction);
+		auto [cost, err_tile] = TerraformTileHeight(&ts, t, SharedCornerHeight(t) + direction);
 		if (cost.Failed()) return { cost, 0, err_tile };
 		total_cost.AddCost(cost.GetCost());
 	}
 
 	if ((slope & SLOPE_E) != 0 && tile + TileDiffXY(0, 1) < Map::Size()) {
 		TileIndex t = tile + TileDiffXY(0, 1);
-		auto [cost, err_tile] = TerraformTileHeight(&ts, t, TileHeight(t) + direction);
+		auto [cost, err_tile] = TerraformTileHeight(&ts, t, SharedCornerHeight(t) + direction);
 		if (cost.Failed()) return { cost, 0, err_tile };
 		total_cost.AddCost(cost.GetCost());
 	}
 
 	if ((slope & SLOPE_N) != 0) {
 		TileIndex t = tile + TileDiffXY(0, 0);
-		auto [cost, err_tile] = TerraformTileHeight(&ts, t, TileHeight(t) + direction);
+		auto [cost, err_tile] = TerraformTileHeight(&ts, t, SharedCornerHeight(t) + direction);
 		if (cost.Failed()) return { cost, 0, err_tile };
 		total_cost.AddCost(cost.GetCost());
 	}
@@ -215,6 +219,8 @@ std::tuple<CommandCost, Money, TileIndex> CmdTerraformLand(DoCommandFlags flags,
 			/* TileType::Void tiles can be terraformed but as tunnels and bridges
 			 * cannot go under / over these tiles they don't need checking. */
 			if (IsTileType(t, TileType::Void)) continue;
+			/* These do not use the shared corners. */
+			if (HasOwnShape(t)) continue;
 
 			/* Find new heights of tile corners */
 			int z_N = TerraformGetHeightOfTile(&ts, t + TileDiffXY(0, 0));
@@ -333,7 +339,7 @@ std::tuple<CommandCost, Money, TileIndex> CmdLevelLand(DoCommandFlags flags, Til
 	if (start_tile >= Map::Size()) return { CMD_ERROR, 0, INVALID_TILE };
 
 	/* remember level height */
-	uint oldh = TileHeight(start_tile);
+	uint oldh = SharedCornerHeight(start_tile);
 
 	/* compute new height */
 	uint h = oldh;
@@ -358,7 +364,7 @@ std::tuple<CommandCost, Money, TileIndex> CmdLevelLand(DoCommandFlags flags, Til
 
 	TileIndex error_tile = INVALID_TILE;
 	for (TileIndex t : CreateOrthoDiagonalArea(tile, start_tile, diagonal)) {
-		uint curh = TileHeight(t);
+		uint curh = SharedCornerHeight(t);
 		while (curh != h) {
 			CommandCost ret;
 			std::tie(ret, std::ignore, error_tile) = Command<Commands::TerraformLand>::Do(DoCommandFlags{flags}.Reset(DoCommandFlag::Execute), t, SLOPE_N, curh <= h);

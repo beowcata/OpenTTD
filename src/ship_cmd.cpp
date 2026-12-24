@@ -38,6 +38,9 @@
 
 #include "table/strings.h"
 
+#include "layer_map.h"
+#include "land_shape.h"
+
 #include <unordered_set>
 
 #include "safeguards.h"
@@ -693,7 +696,7 @@ static void ShipController(Ship *v)
 						SetWindowWidgetDirty(WindowClass::VehicleView, v->index, WID_VV_START_STOP);
 						/* Test if continuing forward would lead to a dead-end, moving into the dock. */
 						const DiagDirection exitdir = VehicleExitDir(v->direction, v->state);
-						const TileIndex tile = TileAddByDiagDir(v->tile, exitdir);
+						const TileIndex tile = TrackStep(v->tile, exitdir);
 						if (TrackdirBitsToTrackBits(GetTileTrackStatus(tile, TransportType::Water, RoadTramType::Invalid, exitdir).trackdirs).None()) return ReverseShip(v);
 					} else if (v->dest_tile != INVALID_TILE) {
 						/* We have a target, let's see if we reached it... */
@@ -733,7 +736,7 @@ static void ShipController(Ship *v)
 
 				const DiagDirection diagdir = DiagdirBetweenTiles(gp.old_tile, gp.new_tile);
 				assert(diagdir != DiagDirection::Invalid);
-				const TrackBits tracks = GetAvailShipTracks(gp.new_tile, diagdir);
+				const TrackBits tracks = IsCliffBetween(gp.old_tile, diagdir) ? TrackBits{} : GetAvailShipTracks(gp.new_tile, diagdir);
 				if (tracks.None()) {
 					Trackdir trackdir = Trackdir::Invalid;
 					CheckReverseShip(v, &trackdir);
