@@ -12,8 +12,15 @@ SEE THE DEMO
 3. Close the console and press [ to look below the ground.
 
 BUILD
+1. Open the railway toolbar and click the button with the yellow line (the sixth one).
+2. Click on the map to place the first piece.
+3. Choose a direction and a slope, then click the big button to build the piece it shows. Hold it to keep going.
+"Down" takes you below ground, "Up" onto a bridge. "Level" goes straight through hills.
+Click on any track you have built to go on from there. "Remove piece" works like backspace.
+
+LOOK AROUND
 [  one level down     ]  one level up     \  back to the surface
-Then use the normal railway tools. The tunnel tool makes a ramp that fits on to the track next to it.
+While looking at a level, the normal railway tools (stations, depots, signals) build there.
 
 This is an unofficial version of OpenTTD. Please do not report its problems to the OpenTTD team.
 Source: https://github.com/beowcata/OpenTTD (branch underground-prototype). Licence: GPL version 2.

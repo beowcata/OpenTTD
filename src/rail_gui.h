@@ -19,6 +19,7 @@ void ResetSignalVariant(int32_t = 0);
 void InitializeSignalGui();
 DropDownList GetRailTypeDropDownList(bool for_replacement = false, bool all_option = false);
 void SetDefaultRailGui();
+RailType GetCurrentRailType();
 
 /** Settings for which signals are shown by the signal GUI. */
 enum SignalGUISettings : uint8_t {

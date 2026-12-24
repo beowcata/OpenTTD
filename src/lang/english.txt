@@ -5409,6 +5409,48 @@ STR_ERROR_BRIDGE_TOO_LOW_FOR_OBJECT                             :bridge is {HEIG
 STR_ERROR_CAN_T_BUILD_TUNNEL_HERE                               :Can't build tunnel here...
 STR_ERROR_SITE_UNSUITABLE_FOR_TUNNEL                            :site unsuitable for tunnel entrance
 STR_ERROR_MUST_DEMOLISH_TUNNEL_FIRST                            :must demolish tunnel first
+# Track builder
+STR_TRACK_BUILDER_OPEN_TOOLTIP                                  :{BLACK}Build track piece by piece, on the ground, below it or above it. Also click on existing track to go on from there
+STR_TRACK_BUILDER_CAPTION                                       :Build track: {STRING}
+STR_TRACK_BUILDER_DIRECTION                                     :{BLACK}Direction
+STR_TRACK_BUILDER_SLOPE                                         :{BLACK}Slope
+STR_TRACK_BUILDER_LEFT_TOOLTIP                                  :{BLACK}Bend to the left
+STR_TRACK_BUILDER_AHEAD_TOOLTIP                                 :{BLACK}Go straight on
+STR_TRACK_BUILDER_RIGHT_TOOLTIP                                 :{BLACK}Bend to the right
+STR_TRACK_BUILDER_FOLLOW_TOOLTIP                                :{BLACK}Follow the ground, up and down with the hills. Below or above the ground this goes straight ahead until it meets the surface
+STR_TRACK_BUILDER_LEVEL_TOOLTIP                                 :{BLACK}Stay at this height: through hills as a tunnel, and over valleys as a bridge
+STR_TRACK_BUILDER_DOWN_TOOLTIP                                  :{BLACK}Go down one level, into the ground if need be
+STR_TRACK_BUILDER_UP_TOOLTIP                                    :{BLACK}Go up one level, off the ground if need be
+STR_TRACK_BUILDER_BUILD                                         :{BLACK}Build this{}{GOLD}{CURRENCY_LONG}
+STR_TRACK_BUILDER_EXISTS                                        :{BLACK}Already built{}Move along it
+STR_TRACK_BUILDER_BLOCKED                                       :{RED}Not possible here:{}{STRING}
+STR_TRACK_BUILDER_CLICK_TO_START                                :{BLACK}Click on the map to start here{}{GOLD}{CURRENCY_LONG}
+STR_TRACK_BUILDER_HINT_PLACING                                  :{BLACK}Point at the map to start new track, or click on existing track to go on from there
+STR_TRACK_BUILDER_HINT_SELECTED                                 :{BLACK}Choose a direction or a slope to branch off here
+STR_TRACK_BUILDER_HINT_IDLE                                     :{BLACK}Click on existing track to go on from there, or start new track
+STR_TRACK_BUILDER_DEMOLISH                                      :{BLACK}Remove piece
+STR_TRACK_BUILDER_DEMOLISH_TOOLTIP                              :{BLACK}Remove the piece behind the arrow, or the selected piece. Hold to keep removing
+STR_TRACK_BUILDER_PREVIOUS                                      :{BLACK}< Back
+STR_TRACK_BUILDER_PREVIOUS_TOOLTIP                              :{BLACK}Go back along the track to an earlier piece
+STR_TRACK_BUILDER_NEXT                                          :{BLACK}Forward >
+STR_TRACK_BUILDER_NEXT_TOOLTIP                                  :{BLACK}Go forward along the track. At the end you can go on building
+STR_TRACK_BUILDER_TURN                                          :{BLACK}Turn around
+STR_TRACK_BUILDER_TURN_TOOLTIP                                  :{BLACK}Point the arrow the other way. At the end of the track, go to its other end. For new track, turn a quarter
+STR_TRACK_BUILDER_NEW                                           :{BLACK}New track
+STR_TRACK_BUILDER_NEW_TOOLTIP                                   :{BLACK}Start new track somewhere else
+STR_TRACK_BUILDER_LOWER                                         :{BLACK}Start lower
+STR_TRACK_BUILDER_HIGHER                                        :{BLACK}Start higher
+STR_TRACK_BUILDER_HEIGHT_TOOLTIP                                :{BLACK}Height at which new track starts. You can also hold Shift and move the mouse up or down, or hold Ctrl to take the height of what you point at
+STR_TRACK_BUILDER_ON_GROUND                                     :on the ground
+STR_TRACK_BUILDER_BELOW_GROUND                                  :{NUM} below ground
+STR_TRACK_BUILDER_ABOVE_GROUND                                  :{NUM} above ground
+STR_TRACK_BUILDER_STATUS_PLACING                                :{BLACK}New track, {RAW_STRING}
+STR_TRACK_BUILDER_STATUS_BUILDING                               :{BLACK}End of track, {RAW_STRING}
+STR_TRACK_BUILDER_STATUS_SELECTED                               :{BLACK}Selected piece, {RAW_STRING}
+STR_TRACK_BUILDER_STATUS_IDLE                                   :{BLACK}Nothing selected
+STR_TRACK_BUILDER_SLOPE_NEEDS_STRAIGHT                          :finish the bend before going up or down
+STR_TRACK_BUILDER_DOES_NOT_FIT                                  :track does not fit here
+
 STR_LAYER_VIEW                                                  :{WHITE}Height {NUM}   {SILVER}[ lower   ] higher   \ surface
 STR_ERROR_ANOTHER_TUNNEL_IN_THE_WAY                             :another tunnel in the way
 STR_ERROR_TUNNEL_THROUGH_MAP_BORDER                             :tunnel would end out of the map

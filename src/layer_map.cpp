@@ -86,18 +86,19 @@ TileIndex LayeredStep(TileIndex tile, DiagDirection dir)
 }
 
 /**
- * Get the ramp that takes up a surface tile, because it breaks through it or stands on it.
+ * Get the track on a layer that takes up a surface tile, because it breaks through the ground or stands on it.
+ * That is any ramp that touches the ground, and any level track that runs into or off a slope.
  * @param surface The surface tile.
- * @return The ramp, or INVALID_TILE when there is none.
+ * @return The layer tile, or INVALID_TILE when there is none.
  */
-TileIndex GetSurfaceRamp(TileIndex surface)
+TileIndex GetTrackThroughSurface(TileIndex surface)
 {
 	if (!Map::HasLayers()) return INVALID_TILE;
-	int z;
-	if (!IsTileFlat(surface, &z)) return INVALID_TILE;
-	for (int h : {z - 1, z}) {
+	const int z_min = GetTileZ(surface);
+	const int z_max = GetTileMaxZ(surface);
+	for (int h = z_min - 1; h <= z_max; h++) {
 		TileIndex t = LayerTile(surface, h);
-		if (!IsLayerTileEmpty(t) && IsLayerRamp(t)) return t;
+		if (!IsLayerTileEmpty(t) && (IsLayerRamp(t) || (h >= z_min && z_min != z_max))) return t;
 	}
 	return INVALID_TILE;
 }
@@ -105,19 +106,34 @@ TileIndex GetSurfaceRamp(TileIndex surface)
 /**
  * Can a layer tile be seen from the surface?
  * @param tile The layer tile.
- * @return True for everything above ground and for ramps that come out of it.
+ * @return True for everything above ground and for track that comes out of it.
  */
 bool IsLayerTileExposed(TileIndex tile)
 {
-	return LayerHeight(tile) + (IsLayerRamp(tile) ? 1 : 0) >= GetTileMaxZ(SurfaceTile(tile));
+	return LayerHeight(tile) + (IsLayerRamp(tile) ? 1 : 0) >= GetTileZ(SurfaceTile(tile));
 }
 
 /**
- * Check whether there is room for a flat piece of infrastructure on a layer tile.
- * @param tile The layer tile.
- * @return Success, or an error.
+ * Give the surface tile to a piece of track that breaks through it, or that stands on it.
+ * @param flags Operation to perform.
+ * @param tile The layer tile of the track.
+ * @return The cost of clearing the surface, or an error.
  */
-CommandCost CheckLayerClearance(TileIndex tile)
+static CommandCost TakeSurfaceTile(DoCommandFlags flags, TileIndex tile)
+{
+	const TileIndex surface = SurfaceTile(tile);
+	if (IsBridgeAbove(surface)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
+	if (IsTunnelInWay(surface, LayerHeight(tile))) return CommandCost(STR_ERROR_ANOTHER_TUNNEL_IN_THE_WAY);
+	return Command<Commands::LandscapeClear>::Do(DoCommandFlags{flags}.Set({DoCommandFlag::Auto, DoCommandFlag::NoWater}), surface);
+}
+
+/**
+ * Check whether there is room for a flat piece of infrastructure on a layer tile, and make it.
+ * @param flags Operation to perform.
+ * @param tile The layer tile.
+ * @return The cost of clearing the surface when that is needed, or an error.
+ */
+CommandCost ClearForLayerTile(DoCommandFlags flags, TileIndex tile)
 {
 	const TileIndex surface = SurfaceTile(tile);
 	const int z = LayerHeight(tile);
@@ -141,7 +157,9 @@ CommandCost CheckLayerClearance(TileIndex tile)
 			default: return CommandCost();
 		}
 	}
-	/* At ground level, things belong on the surface itself. */
+	/* Level track that runs into a hillside, or off one. */
+	if (!IsTileFlat(surface)) return TakeSurfaceTile(flags, tile);
+	/* On level ground, things belong on the surface itself. */
 	return CommandCost(STR_ERROR_SITE_UNSUITABLE);
 }
 
@@ -159,7 +177,7 @@ CommandCost CheckLayersForNewSurface(TileIndex surface, int z_min, int z_max)
 	for (int h = Map::MinLayerHeight(); h <= Map::MaxLayerHeight(); h++) {
 		TileIndex t = LayerTile(surface, h);
 		if (IsLayerTileEmpty(t)) continue;
-		if (GetSurfaceRamp(surface) == t) return CommandCost(STR_ERROR_MUST_REMOVE_RAILROAD_TRACK);
+		if (GetTrackThroughSurface(surface) == t) return CommandCost(STR_ERROR_MUST_REMOVE_RAILROAD_TRACK);
 		if (h < old_min) {
 			if (h + (IsLayerRamp(t) ? 1 : 0) >= z_min) return CommandCost(STR_ERROR_EXCAVATION_WOULD_DAMAGE);
 		} else if (h <= z_max) {
@@ -219,7 +237,7 @@ Money GetLayerBuildCost(TileIndex tile)
 	const int z = LayerHeight(tile);
 	const int depth = GetTileZ(surface) - z;
 	if (depth > 0) return _price[Price::BuildTunnel] * (3 + depth) / 4;
-	return _price[Price::BuildFoundation] * (1 + z - GetTileMaxZ(surface));
+	return _price[Price::BuildFoundation] * std::max(1, 1 + z - GetTileMaxZ(surface));
 }
 
 /**
@@ -245,21 +263,17 @@ CommandCost CmdBuildTrackRamp(DoCommandFlags flags, TileIndex tile, RailType rai
 	CommandCost cost(ExpensesType::Construction, RailBuildCost(railtype) + GetLayerBuildCost(tile));
 
 	const int z_min = GetTileZ(surface);
-	const int z_max = GetTileMaxZ(surface);
-	if (z + 1 < z_min || z > z_max) {
+	CommandCost ret;
+	if (z + 1 < z_min || z > GetTileMaxZ(surface)) {
 		/* Completely in the ground, or completely in the air. */
-		CommandCost ret = CheckLayerClearance(tile);
-		if (ret.Failed()) return ret;
-		if (z + 1 < z_min && IsTunnelInWay(surface, z + 1)) return CommandCost(STR_ERROR_ANOTHER_TUNNEL_IN_THE_WAY);
+		ret = ClearForLayerTile(flags, tile);
+		if (ret.Succeeded() && z + 1 < z_min && IsTunnelInWay(surface, z + 1)) return CommandCost(STR_ERROR_ANOTHER_TUNNEL_IN_THE_WAY);
 	} else {
 		/* The ramp needs the surface tile for itself. */
-		if (z_min != z_max) return CommandCost(STR_ERROR_FLAT_LAND_REQUIRED);
-		if (IsBridgeAbove(surface)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
-		if (z == z_min - 1 && IsTunnelInWay(surface, z)) return CommandCost(STR_ERROR_ANOTHER_TUNNEL_IN_THE_WAY);
-		CommandCost ret = Command<Commands::LandscapeClear>::Do(flags, surface);
-		if (ret.Failed()) return ret;
-		cost.AddCost(ret.GetCost());
+		ret = TakeSurfaceTile(flags, tile);
 	}
+	if (ret.Failed()) return ret;
+	cost.AddCost(ret.GetCost());
 
 	if (flags.Test(DoCommandFlag::Execute)) {
 		Map::EnableLayers();

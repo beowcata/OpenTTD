@@ -52,6 +52,7 @@
 #include "table/strings.h"
 
 #include "layer_map.h"
+#include "track_builder.h"
 
 #include "safeguards.h"
 
@@ -76,6 +77,9 @@ struct StationPickerSelection {
 };
 static StationPickerSelection _station_gui; ///< Settings of the station picker.
 
+
+/** Get the type of rail that the player has chosen. @return The rail type. */
+RailType GetCurrentRailType() { return _cur_railtype; }
 
 static void HandleStationPlacement(TileIndex start, TileIndex end);
 static void ShowBuildTrainDepotPicker(Window *parent);
@@ -468,7 +472,7 @@ struct BuildRailToolbarWindow : Window {
 
 	/** List of widgets to be disabled if infrastructure limit prevents building. */
 	static inline const std::initializer_list<WidgetID> can_build_widgets = {
-		WID_RAT_BUILD_NS, WID_RAT_BUILD_X, WID_RAT_BUILD_EW, WID_RAT_BUILD_Y, WID_RAT_AUTORAIL,
+		WID_RAT_BUILD_NS, WID_RAT_BUILD_X, WID_RAT_BUILD_EW, WID_RAT_BUILD_Y, WID_RAT_AUTORAIL, WID_RAT_BUILD_PIECES,
 		WID_RAT_BUILD_DEPOT, WID_RAT_BUILD_WAYPOINT, WID_RAT_BUILD_STATION, WID_RAT_BUILD_SIGNALS,
 		WID_RAT_BUILD_BRIDGE, WID_RAT_BUILD_TUNNEL, WID_RAT_CONVERT_RAIL,
 	};
@@ -537,6 +541,20 @@ struct BuildRailToolbarWindow : Window {
 	{
 		this->railtype = railtype;
 		this->ReInit();
+		InvalidateWindowData(WindowClass::BuildTrackPieces, 0);
+	}
+
+	void DrawWidget(const Rect &r, WidgetID widget) const override
+	{
+		if (widget != WID_RAT_BUILD_PIECES) return;
+		/* Track that goes down, along and up again, with the ground above it. */
+		const int u = std::max(1, ScaleGUITrad(1));
+		const int cx = CentreBounds(r.left, r.right, 0);
+		const int cy = CentreBounds(r.top, r.bottom, 0);
+		GfxDrawLine(cx - 9 * u, cy - 3 * u, cx + 9 * u, cy - 3 * u, PC_GREEN, u);
+		GfxDrawLine(cx - 9 * u, cy - 3 * u, cx - 4 * u, cy + 5 * u, PC_BLACK, 2 * u);
+		GfxDrawLine(cx - 4 * u, cy + 5 * u, cx + 2 * u, cy + 5 * u, PC_BLACK, 2 * u);
+		GfxDrawLine(cx + 2 * u, cy + 5 * u, cx + 8 * u, cy - 7 * u, PC_YELLOW, 2 * u);
 	}
 
 	void UpdateRemoveWidgetStatus(WidgetID clicked_widget)
@@ -636,6 +654,11 @@ struct BuildRailToolbarWindow : Window {
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
 		if (widget < WID_RAT_BUILD_NS) return;
+
+		if (widget == WID_RAT_BUILD_PIECES) {
+			if (!this->IsWidgetDisabled(widget)) ShowTrackBuilder();
+			return;
+		}
 
 		_remove_button_clicked = false;
 
@@ -908,6 +931,7 @@ struct BuildRailToolbarWindow : Window {
 		Hotkey('3', "build_ew", WID_RAT_BUILD_EW),
 		Hotkey('4', "build_y", WID_RAT_BUILD_Y),
 		Hotkey({'5', 'A' | WKC_GLOBAL_HOTKEY}, "autorail", WID_RAT_AUTORAIL),
+		Hotkey({'P', '0'}, "build_pieces", WID_RAT_BUILD_PIECES),
 		Hotkey('6', "demolish", WID_RAT_DEMOLISH),
 		Hotkey('7', "depot", WID_RAT_BUILD_DEPOT),
 		Hotkey('8', "waypoint", WID_RAT_BUILD_WAYPOINT),
@@ -941,6 +965,8 @@ static constexpr std::initializer_list<NWidgetPart> _nested_build_rail_widgets =
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_RAIL_NW, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_RAILROAD_TRACK),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_RAT_AUTORAIL),
 						SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_AUTORAIL, STR_RAIL_TOOLBAR_TOOLTIP_BUILD_AUTORAIL),
+		NWidget(WWT_PANEL, Colours::DarkGreen, WID_RAT_BUILD_PIECES),
+						SetFill(0, 1), SetToolbarMinimalSize(1), SetToolTip(STR_TRACK_BUILDER_OPEN_TOOLTIP), EndContainer(),
 
 		NWidget(WWT_PANEL, Colours::DarkGreen), SetToolbarSpacerMinimalSize(), EndContainer(),
 

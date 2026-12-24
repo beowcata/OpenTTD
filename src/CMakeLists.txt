@@ -556,6 +556,9 @@ add_files(
     townname.cpp
     townname_func.h
     townname_type.h
+    track_builder.cpp
+    track_builder.h
+    track_builder_gui.cpp
     track_func.h
     track_type.h
     train.h

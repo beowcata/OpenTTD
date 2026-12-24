@@ -446,6 +446,12 @@ enum class WindowClass : uint16_t {
 	BuildWaypoint,
 
 	/**
+	 * Build track piece by piece; %Window numbers:
+	 *   - 0 = #TrackBuilderWidgets
+	 */
+	BuildTrackPieces,
+
+	/**
 	 * Found a town; %Window numbers:
 	 *   - 0 = #TownFoundingWidgets
 	 */

@@ -44,6 +44,7 @@
 #include "../terraform_cmd.h"
 #include "../timetable_cmd.h"
 #include "../town_cmd.h"
+#include "../track_builder.h"
 #include "../train_cmd.h"
 #include "../tree_cmd.h"
 #include "../tunnelbridge_cmd.h"
@@ -84,7 +85,8 @@ static constexpr auto _callback_tuple = std::make_tuple(
 	&CcGame,
 	&CcAddVehicleNewGroup,
 	&CcMoveStationName,
-	&CcMoveWaypointName
+	&CcMoveWaypointName,
+	&CcTrackBuilder
 );
 
 #ifdef SILENCE_GCC_FUNCTION_POINTER_CAST

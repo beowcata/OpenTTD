@@ -20,6 +20,10 @@
 #include "engine_base.h"
 #include "engine_func.h"
 #include "landscape_cmd.h"
+#include "core/random_func.hpp"
+#include "track_builder.h"
+#include "track_func.h"
+#include "tunnelbridge_map.h"
 #include "order_base.h"
 #include "order_cmd.h"
 #include "rail.h"
@@ -285,11 +289,165 @@ static void Expect(std::string_view what, const CommandCost &cost, bool succeed 
 	ExpectTrue(fmt::format("{} ({})", what, result), cost.Succeeded() == succeed);
 }
 
+/**
+ * Let the track builder wander over the map, and check after each piece that it is connected in the way that was promised.
+ * In the end everything is removed again, which has to lead back over exactly the same places.
+ * @param rt The type of rail.
+ */
+static void TestTrackBuilder(RailType rt)
+{
+	struct Done {
+		TrackHead head;
+		TrackPiece piece;
+	};
+	Randomizer random{42};
+	uint built = 0, surface = 0, tunnels = 0, bridges = 0, ramps = 0, cuttings = 0, climbs = 0, wrong = 0, removed = 0;
+
+	auto complain = [&wrong](std::string_view what, const TrackHead &head, const TrackPiece &piece) {
+		if (wrong++ < 10) IConsolePrint(CC_ERROR, "{}: head {}x{} z {} dir {}, piece {}x{} layer {} trackdir {}", what, TileX(head.next), TileY(head.next), head.z, to_underlying(head.dir),
+				TileX(piece.tile), TileY(piece.tile), IsLayerTile(piece.tile) ? LayerHeight(piece.tile) : 99, to_underlying(piece.trackdir));
+	};
+	auto same = [](const TrackHead &a, const TrackHead &b) { return a.next == b.next && a.z == b.z && a.dir == b.dir; };
+
+	for (int walk = 0; walk < 400; walk++) {
+		const TileIndex start = TileXY(8 + random.Next(Map::SizeX() - 16), 8 + random.Next(Map::SizeY() - 16));
+		TrackHead head = HeadOnGround(start, static_cast<DiagDirection>(random.Next(4)));
+		if (random.Next(3) == 0) head.z += static_cast<int>(random.Next(9)) - 4;
+		std::vector<Done> done;
+		std::set<TileIndex> ours;
+		TrackSlope slope = TrackSlope::Follow;
+
+		for (int i = 0; i < 40 && head.IsValid(); i++) {
+			TrackBend bend = TrackBend::Ahead;
+			switch (random.Next(8)) {
+				case 0: bend = TrackBend::Left; break;
+				case 1: bend = TrackBend::Right; break;
+				case 2: slope = TrackSlope::Up; break;
+				case 3: slope = TrackSlope::Down; break;
+				case 4: slope = TrackSlope::Level; break;
+				case 5: slope = TrackSlope::Follow; break;
+				default: break;
+			}
+			if (bend != TrackBend::Ahead && (slope == TrackSlope::Up || slope == TrackSlope::Down)) slope = TrackSlope::Level;
+
+			const TrackPlan plan = PlanTrack(head, bend, slope, rt);
+			if (!plan.IsPossible()) continue;
+			/* Leave the demonstration alone. */
+			if (std::ranges::any_of(plan.steps, [&](const TrackStepPlan &step) { return GetBuilderTracks(step.tile).Any() && !ours.contains(step.tile); })) break;
+
+			for (const TrackStepPlan &step : plan.steps) {
+				const TrackPiece piece{step.tile, step.trackdir};
+				if (!step.exists) {
+					DoCommandFlags flags = DEMO_FLAGS;
+					CommandCost ret = step.IsRamp() ?
+							Command<Commands::BuildTrackRamp>::Do(flags, step.tile, rt, step.Uphill()) :
+							Command<Commands::BuildRail>::Do(flags.Set(DoCommandFlag::NoWater), step.tile, rt, TrackdirToTrack(step.trackdir), true);
+					if (ret.Failed()) {
+						/* The first half of a bend may be in the way of the second one. */
+						if (plan.steps.size() == 1) complain("Did not build after all", head, piece);
+						break;
+					}
+					built++;
+					if (!IsLayerTile(step.tile)) {
+						(step.z_in == step.z_out ? surface : climbs)++;
+					} else if (step.IsRamp()) {
+						ramps++;
+					} else if (GetTrackThroughSurface(SurfaceTile(step.tile)) == step.tile) {
+						cuttings++;
+					} else {
+						(LayerHeight(step.tile) < GetTileZ(SurfaceTile(step.tile)) ? tunnels : bridges)++;
+					}
+					done.push_back({head, piece});
+					ours.insert(step.tile);
+				}
+
+				if (head.behind.IsValid()) {
+					if (TrackStep(head.behind.tile, head.dir) != step.tile) complain("Not connected", head, piece);
+					if (TrackStep(step.tile, ReverseDiagDir(head.dir)) != head.behind.tile) complain("Not connected backwards", head, piece);
+					if (!FollowPiece(head.behind).IsValid()) complain("Cannot be followed", head, piece);
+				}
+				const TrackHead next = HeadAfterStep(head, step);
+				if (next.IsValid() && !same(next, HeadAfter(piece))) complain("Ends somewhere else", HeadAfter(piece), piece);
+				if (!same(head, HeadBefore(piece))) complain("Starts somewhere else", HeadBefore(piece), piece);
+				head = next;
+				if (!head.IsValid()) break;
+			}
+		}
+
+		while (!done.empty()) {
+			const Done d = done.back();
+			done.pop_back();
+			if (!CanRemovePiece(d.piece)) complain("Cannot be removed", d.head, d.piece);
+			if (!same(d.head, HeadBefore(d.piece))) complain("Does not lead back", HeadBefore(d.piece), d.piece);
+			if (Command<Commands::RemoveRail>::Do({DoCommandFlag::Execute, DoCommandFlag::Auto}, d.piece.tile, TrackdirToTrack(d.piece.trackdir)).Succeeded()) {
+				removed++;
+			} else {
+				complain("Not removed", d.head, d.piece);
+			}
+			if (GetBuilderTracks(d.piece.tile).Test(TrackdirToTrack(d.piece.trackdir))) complain("Still there", d.head, d.piece);
+		}
+		UpdateSignalsInBuffer();
+	}
+	IConsolePrint(CC_INFO, "Built {}: {} level and {} climbing on the ground, {} in tunnels, {} on bridges, {} ramps, {} into or off hillsides; removed {}", built, surface, climbs, tunnels, bridges, ramps, cuttings, removed);
+	ExpectTrue(fmt::format("Every piece connects ({} do not)", wrong), wrong == 0 && built > 1000 && built == removed);
+}
+
+/**
+ * Let the track builder make a level line that goes into a hillside or off one, and run a train on it.
+ * @param rt The type of rail.
+ */
+static void TestTrainThroughHill(RailType rt)
+{
+	static constexpr int LENGTH = 14;
+	for (TileIndex depot : Map::Iterate()) {
+		if (TileX(depot) < 4 || TileX(depot) + LENGTH + 10 > Map::MaxX() || TileY(depot) < 4 || TileY(depot) + 4 > Map::MaxY()) continue;
+		/* Level ground for the depot and the first station. */
+		int z;
+		bool good = true;
+		for (int i = 0; i <= 3; i++) {
+			int h;
+			const TileIndex t = depot + TileDiffXY(i, 0);
+			good = good && IsTileFlat(t, &h) && (i == 0 || h == z) && (IsTileType(t, TileType::Clear) || IsTileType(t, TileType::Trees));
+			z = h;
+		}
+		if (!good) continue;
+
+		/* See what a level line would meet, without building it. */
+		int cuttings = 0, tunnels = 0, bridges = 0;
+		for (int i = 4; i < 4 + LENGTH; i++) {
+			const TileIndex t = depot + TileDiffXY(i, 0);
+			good = good && (IsTileType(t, TileType::Clear) || IsTileType(t, TileType::Trees));
+			if (z < GetTileZ(t)) tunnels++; else if (z > GetTileMaxZ(t)) bridges++; else if (!IsTileFlat(t)) cuttings++;
+		}
+		if (!good || cuttings < 2 || tunnels < 1 || bridges < 1) continue;
+
+		DemoCheck("Depot", Command<Commands::BuildRailDepot>::Do(DEMO_FLAGS, depot, rt, DiagDirection::SW));
+		DemoCheck("Station", Command<Commands::BuildRailStation>::Do(DEMO_FLAGS, depot + TileDiffXY(1, 0), rt, Axis::X, 1, 3, STAT_CLASS_DFLT, 0, NEW_STATION, true));
+		TrackHead head = HeadAfter({depot + TileDiffXY(3, 0), Trackdir::X_SW});
+		for (int i = 0; i < LENGTH; i++) {
+			const TrackPlan plan = PlanTrack(head, TrackBend::Ahead, TrackSlope::Level, rt);
+			if (!plan.IsPossible() || !DemoCheck("Level track", Command<Commands::BuildRail>::Do(DEMO_FLAGS, plan.steps[0].tile, rt, Track::X, true))) {
+				ExpectTrue(fmt::format("Level track at piece {}", i), false);
+				return;
+			}
+			head = HeadAfterStep(head, plan.steps[0]);
+		}
+		/* The second station goes wherever the line has ended up. */
+		TileIndex end = LayerTile(head.next, head.z);
+		if (IsTileFlat(head.next, &z) && z == head.z) end = head.next;
+		if (!DemoCheck("Second station", Command<Commands::BuildRailStation>::Do(DEMO_FLAGS, end, rt, Axis::X, 1, 3, STAT_CLASS_DFLT, 0, NEW_STATION, true))) continue;
+		ExpectTrue(fmt::format("Line at {}x{}: {} into or off hillsides, {} in tunnels, {} on bridges", TileX(depot), TileY(depot), cuttings, tunnels, bridges), true);
+		DemoTrain(depot, {GetStationIndex(depot + TileDiffXY(1, 0)), GetStationIndex(end)});
+		return;
+	}
+	ExpectTrue("Found a hill", false);
+}
+
 /** Try to break the demonstration railway, step by step. @copydoc IConsoleCmdProc */
 static bool ConLayerTest(std::span<std::string_view> argv)
 {
 	if (argv.size() != 2) {
-		IConsolePrint(CC_HELP, "Test the layers, after 'layer_demo'. Usage: 'layer_test <build|station|electric|rebuild|bankrupt>'.");
+		IConsolePrint(CC_HELP, "Test the layers, after 'layer_demo'. Usage: 'layer_test <build|station|electric|rebuild|builder|hill|bankrupt>'.");
 		return true;
 	}
 	if (_demo_site.middle == INVALID_TILE || !Company::IsValidID(_demo_company)) {
@@ -357,10 +515,16 @@ static bool ConLayerTest(std::span<std::string_view> argv)
 		ret = Command<Commands::LandscapeClear>::Do(clear, s.At(15, 0));
 		ExpectTrue("Blow up a ramp from above (or a train is there)", ret.Succeeded() || ret.GetErrorMessage() == STR_ERROR_TRAIN_IN_THE_WAY);
 		if (ret.Succeeded()) {
-			ExpectTrue("The ramp is gone", GetSurfaceRamp(s.At(15, 0)) == INVALID_TILE && IsLayerTileEmpty(s.At(15, 0, 1)));
+			ExpectTrue("The ramp is gone", GetTrackThroughSurface(s.At(15, 0)) == INVALID_TILE && IsLayerTileEmpty(s.At(15, 0, 1)));
 			s.Ramp(15, 0, 1, DiagDirection::SW);
-			ExpectTrue("The ramp is back", GetSurfaceRamp(s.At(15, 0)) == s.At(15, 0, 1));
+			ExpectTrue("The ramp is back", GetTrackThroughSurface(s.At(15, 0)) == s.At(15, 0, 1));
 		}
+	} else if (argv[1] == "builder") {
+		AutoRestoreBackup local_company(_local_company, _demo_company);
+		TestTrackBuilder(s.rt);
+	} else if (argv[1] == "hill") {
+		AutoRestoreBackup local_company(_local_company, _demo_company);
+		TestTrainThroughHill(s.rt);
 	} else if (argv[1] == "bankrupt") {
 		/* Nothing may be left when the company disappears. */
 		_current_company = OWNER_DEITY;

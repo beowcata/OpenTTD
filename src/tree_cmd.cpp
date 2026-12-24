@@ -62,7 +62,7 @@ static const uint16_t EDITOR_TREE_DIV = 5;                   ///< Game editor tr
  */
 static bool CanPlantTreesOnTile(TileIndex tile, bool allow_desert)
 {
-	if (IsLayerTile(tile) || GetSurfaceRamp(tile) != INVALID_TILE) return false;
+	if (IsLayerTile(tile) || GetTrackThroughSurface(tile) != INVALID_TILE) return false;
 
 	switch (GetTileType(tile)) {
 		case TileType::Water:

@@ -68,9 +68,9 @@ inline TileIndex TrackStep(TileIndex tile, DiagDirection dir)
 	return LayeredStep(tile, dir);
 }
 
-TileIndex GetSurfaceRamp(TileIndex surface);
+TileIndex GetTrackThroughSurface(TileIndex surface);
 bool IsLayerTileExposed(TileIndex tile);
-CommandCost CheckLayerClearance(TileIndex tile);
+CommandCost ClearForLayerTile(DoCommandFlags flags, TileIndex tile);
 CommandCost CheckLayersForNewSurface(TileIndex surface, int z_min, int z_max);
 Money GetLayerBuildCost(TileIndex tile);
 TileArea SurfaceArea(TileArea area);

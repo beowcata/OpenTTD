@@ -730,13 +730,14 @@ CommandCost CmdLandscapeClear(DoCommandFlags flags, TileIndex tile)
 		if (!flags.Test(DoCommandFlag::Auto)) return cost; // Somebody wants to clear, not to build.
 
 		/* There is nothing to clear, but whoever wants to build here has to dig a hole or put up supports. */
-		CommandCost ret = CheckLayerClearance(tile);
+		CommandCost ret = ClearForLayerTile(flags, tile);
 		if (ret.Failed()) return ret;
+		cost.AddCost(ret.GetCost());
 		cost.AddCost(GetLayerBuildCost(tile));
 		if (flags.Test(DoCommandFlag::Execute)) Map::EnableLayers();
 		return cost;
 	}
-	if (TileIndex ramp = IsLayerTile(tile) ? INVALID_TILE : GetSurfaceRamp(tile); ramp != INVALID_TILE) {
+	if (TileIndex ramp = IsLayerTile(tile) ? INVALID_TILE : GetTrackThroughSurface(tile); ramp != INVALID_TILE) {
 		if (flags.Test(DoCommandFlag::Auto)) return CommandCost(STR_ERROR_MUST_REMOVE_RAILROAD_TRACK);
 		return CmdLandscapeClear(flags, ramp);
 	}

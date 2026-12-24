@@ -101,6 +101,7 @@
 #include "table/string_colours.h"
 
 #include "layer_map.h"
+#include "track_builder.h"
 
 #include "safeguards.h"
 
@@ -1265,7 +1266,7 @@ static void DrawLayeredTile(TileType tile_type, std::vector<BuriedTile> &buried)
 	const TileInfo surface = _cur_ti;
 	const int z_min = GetTileZ(surface.tile);
 	const int z_max = GetTileMaxZ(surface.tile);
-	const TileIndex ramp = GetSurfaceRamp(surface.tile);
+	const TileIndex ramp = GetTrackThroughSurface(surface.tile);
 
 	auto on_layer = [&surface](TileIndex tile) {
 		TileInfo ti = surface;
@@ -1286,10 +1287,11 @@ static void DrawLayeredTile(TileType tile_type, std::vector<BuriedTile> &buried)
 			DrawGroundSprite((tile_type == TileType::House ? SPR_CONCRETE_GROUND : SPR_FLAT_BARE_LAND + SlopeToSpriteOffset(surface.tileh)), PAL_NONE);
 		}
 		for (int i = 0; i < 2; i++) DrawGroundSprite(SPR_FLAT_BARE_LAND + SlopeToSpriteOffset(surface.tileh) + (1U << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
-	} else if (ramp != INVALID_TILE && LayerHeight(ramp) < z_min) {
-		/* A ramp going down: dark earth, with the track sinking into it. */
-		DrawGroundSprite(SPR_FLAT_BARE_LAND, PAL_NONE);
-		for (int i = 0; i < 2; i++) DrawGroundSprite(SPR_FLAT_BARE_LAND + (1U << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
+	} else if (ramp != INVALID_TILE && LayerHeight(ramp) < z_max) {
+		/* Track going into the ground: dark earth, with the track sinking into it. */
+		const SpriteID ground = SPR_FLAT_BARE_LAND + SlopeToSpriteOffset(surface.tileh);
+		DrawGroundSprite(ground, PAL_NONE);
+		for (int i = 0; i < 2; i++) DrawGroundSprite(ground + (1U << PALETTE_MODIFIER_TRANSPARENT), PALETTE_TO_TRANSPARENT);
 		_cur_ti = on_layer(ramp);
 		_tile_type_procs[GetTileType(ramp)]->draw_tile_proc(&_cur_ti);
 		_cur_ti = surface;
@@ -1300,7 +1302,7 @@ static void DrawLayeredTile(TileType tile_type, std::vector<BuriedTile> &buried)
 
 	if (Map::HasLayers()) {
 		if (cutaway) {
-			for (int h = Map::MinLayerHeight(); h < z_min; h++) {
+			for (int h = Map::MinLayerHeight(); h < z_max; h++) {
 				TileIndex t = LayerTile(surface.tile, h);
 				if (!IsLayerTileEmpty(t)) buried.push_back({on_layer(t), false});
 			}
@@ -1983,6 +1985,8 @@ void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom
 	_vp_sprite_sorter(&_vd.parent_sprites_to_sort);
 	ViewportDrawParentSprites(&_vd.parent_sprites_to_sort, &_vd.child_screen_sprites_to_draw);
 
+	DrawTrackBuilderSprites();
+
 	if (_draw_bounding_boxes) ViewportDrawBoundingBoxes(&_vd.parent_sprites_to_sort);
 	if (_draw_dirty_blocks) ViewportDrawDirtyBlocks();
 
@@ -2000,10 +2004,12 @@ void ViewportDoDraw(const Viewport &vp, int left, int top, int right, int bottom
 		vp.overlay->Draw(&dp);
 	}
 
+	/* translate to world coordinates */
+	dp.left = UnScaleByZoom(_vd.dpi.left, zoom);
+	dp.top = UnScaleByZoom(_vd.dpi.top, zoom);
+	DrawTrackBuilderOverlay(zoom);
+
 	if (!_vd.string_sprites_to_draw.empty()) {
-		/* translate to world coordinates */
-		dp.left = UnScaleByZoom(_vd.dpi.left, zoom);
-		dp.top = UnScaleByZoom(_vd.dpi.top, zoom);
 		ViewportDrawStrings(zoom, &_vd.string_sprites_to_draw);
 	}
 
@@ -2646,6 +2652,7 @@ bool HandleViewportClicked(const Viewport &vp, int x, int y)
 	}
 
 	if (CheckClickOnViewportSign(vp, x, y)) return true;
+	if (v == nullptr && TrackBuilderClick(x, y)) return true;
 	bool result = CheckClickOnLandscape(vp, x, y);
 
 	if (v != nullptr) {
