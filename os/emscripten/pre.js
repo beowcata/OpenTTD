@@ -26,6 +26,8 @@ Module['websocket'] = { url: function(host, port, proto) {
 
 Module.preRun.push(function() {
     if (layer_demo) {
+        FS.mkdirTree('/demo/scripts');
+        FS.writeFile('/demo/scripts/game_start.scr', 'layer_demo\n');
         FS.writeFile('/demo/openttd.cfg', [
             '[misc]', 'language = english.lng',
             '[game_creation]', 'map_x = 7', 'map_y = 7', 'starting_year = 1980',
