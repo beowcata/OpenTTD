@@ -1267,8 +1267,9 @@ static void DrawElevatedTile(const TileInfo &ti, int ground_z)
 /**
  * Draw the cliffs at the sides of a surface tile that face the viewer, and put the tile on top of them. This also makes sure that
  * the tile hides what is behind it.
+ * @param cutaway The ground is being looked through, so it must not hide anything.
  */
-static void DrawCliffs()
+static void DrawCliffs(bool cutaway)
 {
 	const TileInfo &ti = _cur_ti;
 	if (TileX(ti.tile) < 1 || TileY(ti.tile) < 1 || TileX(ti.tile) + 1 >= Map::MaxX() || TileY(ti.tile) + 1 >= Map::MaxY()) return;
@@ -1318,7 +1319,7 @@ static void DrawCliffs()
 		look_back(back, back + 1, back * 4 + 1);
 	}
 
-	const bool sorted = lowest != INT_MAX;
+	const bool sorted = lowest != INT_MAX && !cutaway;
 	if (!sorted && !visible_side) return;
 
 	const int size = static_cast<int>(TILE_SIZE);
@@ -1408,7 +1409,7 @@ static void DrawLayeredTile(TileType tile_type, std::vector<BuriedTile> &buried)
 	};
 
 	const bool cutaway = IsLayerViewActive() && _layer_view < z_min;
-	if (!cutaway && Map::HasShapes()) DrawCliffs();
+	if (Map::HasShapes()) DrawCliffs(cutaway);
 	if (cutaway) {
 		/* Look through the ground: keep the roads and rails for orientation, but dimmed. */
 		if (ramp == INVALID_TILE && (tile_type == TileType::Road || tile_type == TileType::Railway || tile_type == TileType::Water)) {
