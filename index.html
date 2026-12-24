@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenTTD Underground (prototype)</title>
+<style>
+body { margin: 0; background: #2b2118; color: #f3ead9; font: 17px/1.5 system-ui, sans-serif; }
+main { max-width: 42rem; margin: 0 auto; padding: 3rem 1.25rem; }
+h1 { margin: 0 0 .5rem; font-size: 2rem; line-height: 1.2; }
+.go { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.5rem 0 2rem; }
+.go a { padding: .75rem 1.25rem; border-radius: .4rem; background: #e0a43a; color: #2b2118; font-weight: 600; text-decoration: none; }
+.go a + a { background: #57452f; color: #f3ead9; }
+.go a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+kbd { padding: .05rem .4rem; border: 1px solid #8d7452; border-radius: .25rem; background: #3b2d1f; font-family: ui-monospace, monospace; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; }
+dt { white-space: nowrap; } dd { margin: 0; }
+a { color: #f0c069; }
+footer { margin-top: 2.5rem; font-size: .9rem; color: #cbb898; }
+</style>
+</head>
+<body>
+<main>
+<h1>OpenTTD Underground</h1>
+<p>An unofficial prototype of OpenTTD in which railways can run below and above the ground. It needs a computer with a keyboard and mouse.</p>
+<div class="go">
+<a href="openttd.html?demo">Watch the demo</a>
+<a href="openttd.html">Start the game</a>
+</div>
+<h2>Building</h2>
+<p>Open the railway toolbar and click the button with the yellow line. Click on the map to place the first piece, then choose a direction and a slope and click the big button to build. Click on any track you have built to go on from there.</p>
+<h2>Shaping the land</h2>
+<p>Open the landscaping toolbar and click the first button. Press on a square and move the mouse up or down. Near a corner only that corner moves.</p>
+<h2>Keys</h2>
+<dl>
+<dt><kbd>[</kbd></dt><dd>Look one level down</dd>
+<dt><kbd>]</kbd></dt><dd>Look one level up</dd>
+<dt><kbd>\</kbd></dt><dd>Back to the surface</dd>
+</dl>
+<p>In the demo, press <kbd>[</kbd> twice. While looking at a level, the ordinary railway tools build there.</p>
+<footer>
+<p>OpenTTD is made by the <a href="https://www.openttd.org/">OpenTTD team</a>, who are not involved in this version: please do not report its problems to them. The changes were written with AI. <a href="https://github.com/beowcata/OpenTTD/tree/underground-prototype">Source code</a>, GPL version 2. Graphics: OpenGFX, GPL version 2.</p>
+<p>Saved games stay in this browser only.</p>
+</footer>
+</main>
+</body>
+</html>
