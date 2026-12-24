@@ -62,7 +62,7 @@ jobs:
       run: |
         mkdir public
         cp build/openttd.data build/openttd.html build/openttd.js build/openttd.wasm public/
-        cp prototype/web/index.html public/
+        cp prototype/web/index.html os/emscripten/loading.png public/
         touch public/.nojekyll
         cd public
         git init -q -b gh-pages

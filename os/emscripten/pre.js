@@ -26,7 +26,6 @@ Module['websocket'] = { url: function(host, port, proto) {
 
 Module.preRun.push(function() {
     if (layer_demo) {
-        FS.mkdirTree('/demo/scripts');
         FS.writeFile('/demo/openttd.cfg', [
             '[misc]', 'language = english.lng',
             '[game_creation]', 'map_x = 7', 'map_y = 7', 'starting_year = 1980',
@@ -36,8 +35,6 @@ Module.preRun.push(function() {
             '[gui]', 'autosave_interval = 0',
             '[news_display]', 'arrival_player = off', 'new_vehicles = off', ''
         ].join('\n'));
-        FS.writeFile('/demo/scripts/game_start.scr', 'schedule on-next-calendar-month scripts/demo.scr\n');
-        FS.writeFile('/demo/scripts/demo.scr', 'layer_demo\n');
     }
 
     personal_dir = '/home/web_user/.openttd';

@@ -14,16 +14,16 @@ Building below and above the ground, as one system.
 ## Trying it
 
 * `[` and `]` look one level lower or higher, `\` returns to the surface.
-* In that view the normal railway tools build at the chosen height. The tunnel tool builds a ramp that goes up towards the side of the tile that is clicked.
-* Console: `layer_demo` builds an example below and next to a town, `layer_status` lists the trains and stations, `layer <height>` changes the view.
+* In that view the normal railway tools build at the chosen height. The tunnel tool builds a ramp that fits on to the track next to it; with Ctrl it goes up towards the side of the tile that is clicked.
+* Console: `layer_demo` builds an example below and next to a town, `layer_status` lists the trains and stations, `layer <height>` changes the view. `layer_test <name>` tries to break the example.
+* Every push to this branch builds the web version, and a change to `prototype-mac.yml` builds the Mac app.
 
 ## Not done yet
 
-* Rail only: no roads, trams or canals on layers, and no depots or waypoints that have been tested there.
+* Rail only: no roads, trams or canals on layers.
 * One station cannot have platforms on several levels.
-* No layers on maps of more than 1024x1024 tiles.
+* No layers on maps of more than 1024x1024 tiles (512x512 in the web version).
 * Placeholder graphics for ramps, supports and the cutaway view. No smoke below ground.
-* Removing things, bankruptcy, multiplayer and electrified rail on layers need testing.
 * Scripts and AIs do not know about layers.
 * Savegames with layers cannot be opened by the official game.
 

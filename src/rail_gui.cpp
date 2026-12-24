@@ -735,10 +735,11 @@ struct BuildRailToolbarWindow : Window {
 
 			case WID_RAT_BUILD_TUNNEL:
 				if (IsLayerViewActive()) {
-					/* The ramp goes up towards the side of the tile that was clicked. */
+					/* The ramp fits on to the track next to it. When that does not tell enough, or with Ctrl, it goes up towards the side of the tile that was clicked. */
 					int dx = (pt.x & TILE_UNIT_MASK) - static_cast<int>(TILE_SIZE) / 2;
 					int dy = (pt.y & TILE_UNIT_MASK) - static_cast<int>(TILE_SIZE) / 2;
 					DiagDirection uphill = abs(dx) > abs(dy) ? (dx < 0 ? DiagDirection::NE : DiagDirection::SW) : (dy < 0 ? DiagDirection::NW : DiagDirection::SE);
+					if (!IsCtrlPressed()) uphill = GuessRampDirection(tile, uphill);
 					Command<Commands::BuildTrackRamp>::Post(STR_ERROR_CAN_T_BUILD_RAILROAD_TRACK, CcPlaySound_CONSTRUCTION_RAIL, tile, _cur_railtype, uphill);
 					break;
 				}

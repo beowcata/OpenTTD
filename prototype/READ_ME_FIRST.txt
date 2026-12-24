@@ -13,7 +13,7 @@ SEE THE DEMO
 
 BUILD
 [  one level down     ]  one level up     \  back to the surface
-Then use the normal railway tools. The tunnel tool makes a ramp, going up towards the side of the square you click.
+Then use the normal railway tools. The tunnel tool makes a ramp that fits on to the track next to it.
 
 This is an unofficial version of OpenTTD. Please do not report its problems to the OpenTTD team.
 Source: https://github.com/beowcata/OpenTTD (branch underground-prototype). Licence: GPL version 2.

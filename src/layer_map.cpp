@@ -26,6 +26,8 @@
 #include "gfx_func.h"
 #include "viewport_func.h"
 #include "slope_func.h"
+#include "station_map.h"
+#include "track_func.h"
 #include "pathfinder/yapf/yapf_cache.h"
 
 #include "table/strings.h"
@@ -273,6 +275,54 @@ CommandCost CmdBuildTrackRamp(DoCommandFlags flags, TileIndex tile, RailType rai
 		YapfNotifyTrackLayoutChange(tile, track);
 	}
 	return cost;
+}
+
+/**
+ * Does track on a tile lead over one of its edges?
+ * @param tile The tile, which may be INVALID_TILE.
+ * @param edge The edge.
+ * @return True iff so.
+ */
+static bool HasTrackToEdge(TileIndex tile, DiagDirection edge)
+{
+	if (tile == INVALID_TILE) return false;
+	if (IsTileType(tile, TileType::Station)) return HasStationRail(tile) && GetRailStationAxis(tile) == DiagDirToAxis(edge);
+	if (!IsPlainRailTile(tile)) return false;
+	for (Track track : GetTrackBits(tile)) {
+		if (TrackdirToExitdir(TrackToTrackdir(track)) == edge || TrackdirToExitdir(ReverseTrackdir(TrackToTrackdir(track))) == edge) return true;
+	}
+	return false;
+}
+
+/**
+ * Work out which way a new ramp should go up from the track around it.
+ * @param tile Layer tile where the ramp is going to be.
+ * @param preferred The direction to use when the surroundings are not clear about it.
+ * @return The uphill direction.
+ */
+DiagDirection GuessRampDirection(TileIndex tile, DiagDirection preferred)
+{
+	if (!IsLayerTile(tile)) return preferred;
+	const int z = LayerHeight(tile);
+	uint best = 0;
+	DiagDirection result = preferred;
+
+	for (DiagDirection up : {DiagDirection::NE, DiagDirection::SE, DiagDirection::SW, DiagDirection::NW}) {
+		/* Look for track at the low end and at the high end, on the planes as well as on the surface. */
+		auto connects = [&](DiagDirection side, int height) {
+			TileIndex next = SurfaceTile(tile) + TileOffsByDiagDir(side);
+			const DiagDirection back = ReverseDiagDir(side);
+			if (HasTrackToEdge(LayerTile(next, height), back)) return true;
+			int edge;
+			return GetSurfaceEdgeHeight(next, back, edge) && edge == height && HasTrackToEdge(next, back);
+		};
+		uint score = (connects(ReverseDiagDir(up), z) ? 1 : 0) + (connects(up, z + 1) ? 1 : 0);
+		if (score > best || (score == best && score > 0 && up == preferred)) {
+			best = score;
+			result = up;
+		}
+	}
+	return result;
 }
 
 /**

@@ -76,6 +76,7 @@ Money GetLayerBuildCost(TileIndex tile);
 TileArea SurfaceArea(TileArea area);
 bool IsLayerDeckAbove(TileIndex surface);
 bool IsLayerTileInWay(TileIndex surface, int z);
+DiagDirection GuessRampDirection(TileIndex tile, DiagDirection preferred);
 
 /** Height of the plane that is shown and built on, or #LAYER_VIEW_OFF for the ordinary view. Local to each client. */
 extern int _layer_view;

@@ -1125,9 +1125,12 @@ void CallVehicleTicks()
  */
 static bool IsVehicleOnVisibleLayer(const Vehicle *v)
 {
-	const bool cutaway = IsLayerViewActive() && _layer_view < GetTileZ(SurfaceTile(v->tile));
+	if (!Map::HasLayers() && !IsLayerViewActive()) return true;
+	/* Effects like smoke do not know their tile. */
+	const TileIndex surface = v->type == VehicleType::Effect ? TileVirtXYClampedToMap(v->x_pos, v->y_pos) : SurfaceTile(v->tile);
+	const bool cutaway = IsLayerViewActive() && _layer_view < GetTileZ(surface);
 	if (IsLayerTile(v->tile)) return cutaway || IsLayerTileExposed(v->tile);
-	return !cutaway || v->type == VehicleType::Aircraft;
+	return !cutaway;
 }
 
 /**

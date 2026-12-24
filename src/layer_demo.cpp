@@ -30,6 +30,8 @@
 #include "station_cmd.h"
 #include "strings_func.h"
 #include "terraform_cmd.h"
+#include "timer/timer.h"
+#include "timer/timer_game_calendar.h"
 #include "town.h"
 #include "waypoint_cmd.h"
 #include "train.h"
@@ -147,6 +149,8 @@ static void DemoTrain(TileIndex depot, std::initializer_list<StationID> stops)
 	DemoCheck("Start", Command<Commands::StartStopVehicle>::Do(DoCommandFlag::Execute, id, false));
 }
 
+static bool _demo_pending; ///< Whether to build the demonstration as soon as there is a company.
+
 /** Build two surface stations with an underground one between them. @copydoc IConsoleCmdProc */
 static bool ConLayerDemo(std::span<std::string_view> argv)
 {
@@ -162,7 +166,9 @@ static bool ConLayerDemo(std::span<std::string_view> argv)
 		}
 	}
 	if (!Company::IsValidID(company) || Map::MaxLayerHeight() < 0) {
-		IConsolePrint(CC_ERROR, "This needs a company, and a map with layers");
+		/* When a game has just started there is no company yet, so try again tomorrow. */
+		_demo_pending = Map::MaxLayerHeight() >= 0;
+		if (!_demo_pending) IConsolePrint(CC_ERROR, "This map is too large to have layers");
 		return true;
 	}
 
@@ -358,6 +364,7 @@ static bool ConLayerTest(std::span<std::string_view> argv)
 	} else if (argv[1] == "bankrupt") {
 		/* Nothing may be left when the company disappears. */
 		_current_company = OWNER_DEITY;
+		Command<Commands::CompanyControl>::Do(DoCommandFlag::Execute, CompanyCtrlAction::NewAI, CompanyID::Invalid(), CompanyRemoveReason::None, ClientID::Invalid); // The last company cannot go.
 		Expect("Delete the company", Command<Commands::CompanyControl>::Do(DoCommandFlag::Execute, CompanyCtrlAction::Delete, _demo_company, CompanyRemoveReason::Bankrupt, ClientID::Invalid));
 		uint left = 0;
 		for (TileIndex t : Map::IterateLayers()) {
@@ -413,6 +420,14 @@ static bool ConLayer(std::span<std::string_view> argv)
 	SetLayerView(height.has_value() ? *height : LAYER_VIEW_OFF);
 	return true;
 }
+
+/** Build a demonstration that was asked for before there was a company. */
+static const IntervalTimer<TimerGameCalendar> _pending_demo_timer({TimerGameCalendar::Trigger::Day, TimerGameCalendar::Priority::None}, [](auto) {
+	if (!_demo_pending || Company::GetNumItems() == 0) return;
+	_demo_pending = false;
+	std::string_view args[] = {"layer_demo"};
+	ConLayerDemo(args);
+});
 
 /** Register the console commands for layers. */
 void RegisterLayerConsoleCommands()
