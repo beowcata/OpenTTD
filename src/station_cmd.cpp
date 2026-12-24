@@ -815,6 +815,8 @@ CommandCost ClearTile_Station(TileIndex tile, DoCommandFlags flags);
  */
 CommandCost CheckBuildableTile(TileIndex tile, DiagDirections invalid_dirs, int &allowed_z, bool allow_steep, bool check_bridge = true)
 {
+	if (IsLayerDeckAbove(tile)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
+
 	if (check_bridge && IsBridgeAbove(tile)) {
 		return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
 	}
@@ -1537,7 +1539,7 @@ CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailTy
 		st->AddFacility(StationFacility::Train, new_location.tile);
 
 		st->train_station.Add(new_location);
-		st->spread.Add(new_location);
+		st->spread.Add(SurfaceArea(new_location));
 
 		if (specindex.has_value()) AssignSpecToStation(statspec, st, *specindex);
 		if (statspec != nullptr) {
@@ -1708,7 +1710,11 @@ restart:
  */
 static void MakeStationSpreadAreaSmaller(BaseStation *st)
 {
-	static constexpr auto func = [](BaseStation *st, TileIndex tile) { return IsTileType(tile, TileType::Station) && GetStationIndex(tile) == st->index; };
+	/* The spread is measured on the surface, but the rail part of the station may be on a layer. */
+	static constexpr auto func = [](BaseStation *st, TileIndex tile) {
+		if (IsTileType(tile, TileType::Station) && GetStationIndex(tile) == st->index) return true;
+		return IsLayerTile(st->train_station.tile) && st->TileBelongsToRailStation(OnSameLayer(tile, st->train_station.tile));
+	};
 	st->spread = MakeStationAreaSmaller(st, st->spread, func);
 }
 
@@ -1865,7 +1871,7 @@ CommandCost RemoveFromRailBaseStation(TileArea ta, std::vector<T *> &affected_st
 CommandCost CmdRemoveFromRailStation(DoCommandFlags flags, TileIndex start, TileIndex end, bool keep_rail)
 {
 	if (end == 0) end = start;
-	if (start >= Map::Size() || end >= Map::Size()) return CMD_ERROR;
+	if (start >= Map::TotalSize() || end >= Map::TotalSize()) return CMD_ERROR;
 
 	TileArea ta(start, end);
 	std::vector<Station *> affected_stations;
@@ -1898,7 +1904,7 @@ CommandCost CmdRemoveFromRailStation(DoCommandFlags flags, TileIndex start, Tile
 CommandCost CmdRemoveFromRailWaypoint(DoCommandFlags flags, TileIndex start, TileIndex end, bool keep_rail)
 {
 	if (end == 0) end = start;
-	if (start >= Map::Size() || end >= Map::Size()) return CMD_ERROR;
+	if (start >= Map::TotalSize() || end >= Map::TotalSize()) return CMD_ERROR;
 
 	TileArea ta(start, end);
 	std::vector<Waypoint *> affected_stations;

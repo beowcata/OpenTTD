@@ -71,9 +71,17 @@ static T *AllocateSparse(size_t count)
 
 	/* The layers are nearly empty. Memory from calloc only takes up space once it is written to, so that costs little.
 	 * Really large maps would still need too much address space; those have to do without layers for now. */
-	Map::num_layers = Map::size <= 1U << 20 ? 64 : 1;
+#ifdef __EMSCRIPTEN__
+	static constexpr uint MAX_LAYERED_SIZE = 1U << 18; // Browsers have little memory to spare.
+#else
+	static constexpr uint MAX_LAYERED_SIZE = 1U << 20;
+#endif
+	Map::num_layers = Map::size <= MAX_LAYERED_SIZE ? 64 : 1;
 	Map::has_layers = false;
 
+	/* Free the old map first; there may not be room for two. */
+	Tile::base_tiles.reset();
+	Tile::extended_tiles.reset();
 	Tile::base_tiles.reset(AllocateSparse<Tile::TileBase>(Map::TotalSize()));
 	Tile::extended_tiles.reset(AllocateSparse<Tile::TileExtended>(Map::TotalSize()));
 	if (Tile::base_tiles == nullptr || Tile::extended_tiles == nullptr) FatalError("Out of memory. Cannot allocate the map");

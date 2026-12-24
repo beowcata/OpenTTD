@@ -70,6 +70,8 @@
 #include "table/strings.h"
 #include "table/town_land.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 /* Initialize the town-pool */
@@ -2593,7 +2595,7 @@ static inline bool CanBuildHouseHere(TileIndex tile, bool noslope)
 	if (!RoadTypesAllowHouseHere(tile)) return false;
 
 	/* building under a bridge? */
-	if (IsBridgeAbove(tile)) return false;
+	if (IsBridgeAbove(tile) || IsLayerDeckAbove(tile)) return false;
 
 	/* can we clear the land? */
 	return Command<Commands::LandscapeClear>::Do({DoCommandFlag::Auto, DoCommandFlag::NoWater}, tile).Succeeded();
@@ -2974,7 +2976,7 @@ CommandCost CmdPlaceHouse(DoCommandFlags flags, TileIndex tile, HouseID house, b
 		if (IsSteepSlope(slope)) return CommandCost(STR_ERROR_LAND_SLOPED_IN_WRONG_DIRECTION);
 
 		/* Houses cannot be built under bridges. */
-		if (IsBridgeAbove(subtile)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
+		if (IsBridgeAbove(subtile) || IsLayerDeckAbove(subtile)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
 
 		/* Make sure there is no slope? */
 		bool noslope = hs->building_flags.Test(BuildingFlag::NotSloped);

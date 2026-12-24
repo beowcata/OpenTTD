@@ -168,6 +168,45 @@ CommandCost CheckLayersForNewSurface(TileIndex surface, int z_min, int z_max)
 }
 
 /**
+ * Get the part of the surface that is right above or below an area.
+ * @param area The area, on any layer.
+ * @return The same area on the surface.
+ */
+TileArea SurfaceArea(TileArea area)
+{
+	if (area.tile != INVALID_TILE) area.tile = SurfaceTile(area.tile);
+	return area;
+}
+
+/**
+ * Is anything on a layer hanging over this surface tile, so that nothing tall can be built on it?
+ * @param surface The tile. The answer is always no for tiles on a layer.
+ * @return True iff there is.
+ */
+bool IsLayerDeckAbove(TileIndex surface)
+{
+	if (!Map::HasLayers() || IsLayerTile(surface)) return false;
+	for (int h = GetTileMaxZ(surface); h <= Map::MaxLayerHeight(); h++) {
+		if (!IsLayerTileEmpty(LayerTile(surface, h))) return true;
+	}
+	return false;
+}
+
+/**
+ * Is anything on a layer in the way of something else at a certain height, like an ordinary tunnel or bridge?
+ * @param surface The surface tile.
+ * @param z The height.
+ * @return True iff there is.
+ */
+bool IsLayerTileInWay(TileIndex surface, int z)
+{
+	if (!Map::HasLayers()) return false;
+	if (!IsLayerTileEmpty(LayerTile(surface, z))) return true;
+	TileIndex below = LayerTile(surface, z - 1);
+	return !IsLayerTileEmpty(below) && IsLayerRamp(below);
+}
+
+/**
  * The extra cost of building one tile below or above the ground. It grows with the distance from the surface.
  * @param tile The layer tile.
  * @return The cost.

@@ -43,6 +43,8 @@
 #include "table/strings.h"
 #include "table/bridge_land.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 BridgeSpec _bridge[MAX_BRIDGES]; ///< The specification of all bridges.
@@ -486,6 +488,7 @@ CommandCost CmdBuildBridge(DoCommandFlags flags, TileIndex tile_end, TileIndex t
 
 		/* Check for bridges above the bridge ramps. */
 		for (TileIndex tile : {tile_start, tile_end}) {
+			if (IsLayerDeckAbove(tile)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
 			if (!IsBridgeAbove(tile)) continue;
 
 			if (direction == GetBridgeAxis(tile)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
@@ -507,7 +510,7 @@ CommandCost CmdBuildBridge(DoCommandFlags flags, TileIndex tile_end, TileIndex t
 				return CommandCost(STR_ERROR_BRIDGE_TOO_HIGH_FOR_TERRAIN);
 			}
 
-			if (IsBridgeAbove(tile)) {
+			if (IsBridgeAbove(tile) || IsLayerDeckAbove(tile)) {
 				/* Disallow crossing bridges for the time being */
 				return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
 			}
@@ -711,6 +714,7 @@ CommandCost CmdBuildTunnel(DoCommandFlags flags, TileIndex start_tile, Transport
 
 		if (start_z == end_z) break;
 
+		if (IsLayerTileInWay(end_tile, start_z)) return CommandCost(STR_ERROR_ANOTHER_TUNNEL_IN_THE_WAY);
 		if (!_cheats.crossing_tunnels.value && IsTunnelInWayDir(end_tile, start_z, tunnel_in_way_dir)) {
 			return CommandCost(STR_ERROR_ANOTHER_TUNNEL_IN_THE_WAY);
 		}

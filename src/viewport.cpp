@@ -2606,7 +2606,7 @@ static bool CheckClickOnLandscape(const Viewport &vp, int x, int y)
 {
 	Point pt = TranslateXYToTileCoord(vp, x, y);
 
-	if (pt.x != -1) return ClickTile(TileVirtXY(pt.x, pt.y));
+	if (pt.x != -1) return ClickTile(ViewTileVirtXY(pt.x, pt.y));
 	return true;
 }
 

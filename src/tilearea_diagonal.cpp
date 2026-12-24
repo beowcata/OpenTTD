@@ -20,8 +20,8 @@
  */
 DiagonalTileArea::DiagonalTileArea(TileIndex start, TileIndex end) : tile(start)
 {
-	assert(start < Map::Size());
-	assert(end < Map::Size());
+	assert(start < Map::TotalSize());
+	assert(end < Map::TotalSize());
 
 	/* Unfortunately we can't find a new base and make all a and b positive because
 	 * the new base might be a "flattened" corner where there actually is no single
@@ -124,8 +124,8 @@ DiagonalTileArea::iterator &DiagonalTileArea::iterator::operator++()
 		uint x = this->base_x + (this->a_cur - this->b_cur) / 2;
 		uint y = this->base_y + (this->b_cur + this->a_cur) / 2;
 		/* Prevent wrapping around the map's borders. */
-		this->tile = x >= Map::SizeX() || y >= Map::SizeY() ? INVALID_TILE : TileXY(x, y);
-	} while (this->tile > Map::Size() && this->b_max != this->b_cur);
+		this->tile = x >= Map::SizeX() || y >= Map::SizeY() ? INVALID_TILE : OnSameLayer(TileXY(x, y), this->base_tile);
+	} while (this->tile == INVALID_TILE && this->b_max != this->b_cur);
 
 	if (this->b_max == this->b_cur) this->tile = INVALID_TILE;
 	return *this;

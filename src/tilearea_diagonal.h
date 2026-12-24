@@ -45,6 +45,7 @@ public:
 	class iterator {
 	private:
 		TileIndex tile; ///< The current tile.
+		TileIndex base_tile; ///< The base tile, which tells the layer.
 		uint base_x; ///< The base tile x coordinate from where the iterating happens.
 		uint base_y; ///< The base tile y coordinate from where the iterating happens.
 		int a_cur; ///< The current (rotated) x coordinate of the iteration.
@@ -63,7 +64,7 @@ public:
 		 * Construct the iterator.
 		 * @param ta Area, i.e. begin point and (diagonal) width/height of to-be-iterated area.
 		 */
-		explicit iterator(const DiagonalTileArea &ta) : tile(ta.tile), base_x(TileX(ta.tile)), base_y(TileY(ta.tile)), a_cur(0), b_cur(0), a_max(ta.a), b_max(ta.b) {}
+		explicit iterator(const DiagonalTileArea &ta) : tile(ta.tile), base_tile(ta.tile), base_x(TileX(ta.tile)), base_y(TileY(ta.tile)), a_cur(0), b_cur(0), a_max(ta.a), b_max(ta.b) {}
 
 		/**
 		 * Compare with other iterator.

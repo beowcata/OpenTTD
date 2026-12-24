@@ -15,12 +15,14 @@
 #include "core/string_consumer.hpp"
 #include "command_func.h"
 #include "company_base.h"
+#include "company_cmd.h"
 #include "company_func.h"
 #include "engine_base.h"
 #include "engine_func.h"
 #include "landscape_cmd.h"
 #include "order_base.h"
 #include "order_cmd.h"
+#include "rail.h"
 #include "rail_cmd.h"
 #include "rail_map.h"
 #include "signal_func.h"
@@ -29,11 +31,14 @@
 #include "strings_func.h"
 #include "terraform_cmd.h"
 #include "town.h"
+#include "waypoint_cmd.h"
 #include "train.h"
 #include "vehicle_cmd.h"
 #include "vehicle_func.h"
 #include "viewport_func.h"
 #include "window_func.h"
+
+#include "table/strings.h"
 
 #include "safeguards.h"
 
@@ -98,6 +103,9 @@ struct DemoSite {
 		return GetStationIndex(tile);
 	}
 };
+
+static DemoSite _demo_site{INVALID_TILE, INVALID_RAILTYPE, 0}; ///< Where the last demonstration was built.
+static CompanyID _demo_company = CompanyID::Invalid(); ///< Who owns it.
 
 /**
  * Build a train and send it on its way.
@@ -174,6 +182,8 @@ static bool ConLayerDemo(std::span<std::string_view> argv)
 	_demo_errors = 0;
 
 	DemoSite site{town->xy, RAILTYPE_RAIL, GetTileMaxZ(town->xy)};
+	_demo_site = site;
+	_demo_company = company;
 	const TileIndex reference = town->xy;
 	for (int side : {-1, 1}) {
 		/* Level the ground for the surface stations at the height of the town. */
@@ -242,6 +252,123 @@ static bool ConLayerDemo(std::span<std::string_view> argv)
 	return true;
 }
 
+static int _test_failures;
+
+/**
+ * Check a condition.
+ * @param what Description of the test.
+ * @param ok The condition.
+ */
+static void ExpectTrue(std::string_view what, bool ok)
+{
+	if (!ok) _test_failures++;
+	IConsolePrint(ok ? CC_INFO : CC_ERROR, "{} {}", ok ? "ok  " : "FAIL", what);
+}
+
+/**
+ * Compare the result of a command to what we expect of it.
+ * @param what Description of the test.
+ * @param cost The result.
+ * @param succeed Whether it should have succeeded.
+ */
+static void Expect(std::string_view what, const CommandCost &cost, bool succeed = true)
+{
+	UpdateSignalsInBuffer();
+	std::string result = cost.Succeeded() ? fmt::format("cost {}", cost.GetCost()) :
+			cost.GetErrorMessage() == INVALID_STRING_ID ? std::string{"refused"} : GetString(cost.GetErrorMessage());
+	ExpectTrue(fmt::format("{} ({})", what, result), cost.Succeeded() == succeed);
+}
+
+/** Try to break the demonstration railway, step by step. @copydoc IConsoleCmdProc */
+static bool ConLayerTest(std::span<std::string_view> argv)
+{
+	if (argv.size() != 2) {
+		IConsolePrint(CC_HELP, "Test the layers, after 'layer_demo'. Usage: 'layer_test <build|station|electric|rebuild|bankrupt>'.");
+		return true;
+	}
+	if (_demo_site.middle == INVALID_TILE || !Company::IsValidID(_demo_company)) {
+		IConsolePrint(CC_ERROR, "Use 'layer_demo' first");
+		return true;
+	}
+
+	const DemoSite &s = _demo_site;
+	const DoCommandFlags clear{DoCommandFlag::Execute}; // Like the dynamite tool.
+	AutoRestoreBackup cur_company(_current_company, _demo_company);
+	_test_failures = 0;
+
+	if (argv[1] == "build") {
+		/* Things that have to be refused, or have to be free. */
+		CommandCost nothing = Command<Commands::LandscapeClear>::Do(clear, s.At(-12, 3, 2));
+		Expect("Clearing solid earth", nothing);
+		ExpectTrue("Clearing solid earth is free", nothing.GetCost() == 0);
+		Expect("Track at ground level on a layer", Command<Commands::BuildRail>::Do(DEMO_FLAGS, LayerTile(s.At(-19, 3), GetTileZ(s.At(-19, 3))), s.rt, Track::X, true), false);
+		Expect("Track across a ramp", Command<Commands::BuildRail>::Do(DEMO_FLAGS, s.At(-14, 0, 2), s.rt, Track::Y, true), false);
+		Expect("Track above a ramp", Command<Commands::BuildRail>::Do(DEMO_FLAGS, s.At(-14, 0, 1), s.rt, Track::Y, true), false);
+		Expect("Lowering the land next to a ramp", std::get<0>(Command<Commands::TerraformLand>::Do(DEMO_FLAGS, s.At(-15, 0), SLOPE_N, false)), false);
+		Expect("Raising the land next to a ramp", std::get<0>(Command<Commands::TerraformLand>::Do(DEMO_FLAGS, s.At(-15, 0), SLOPE_N, true)), false);
+		Expect("Surface track on a ramp", Command<Commands::BuildRail>::Do(DEMO_FLAGS, s.At(-15, 0), s.rt, Track::Y, true), false);
+		Expect("A depot below the line on stilts", Command<Commands::BuildRailDepot>::Do(DEMO_FLAGS, s.At(16, 1), s.rt, DiagDirection::SW), false);
+		Expect("A station below the line on stilts", Command<Commands::BuildRailStation>::Do(DEMO_FLAGS, s.At(16, 1), s.rt, Axis::X, 1, 1, STAT_CLASS_DFLT, 0, NEW_STATION, true), false);
+
+		/* An underground depot on a siding. */
+		s.Rail(9, 0, 2, Track::Right);
+		Expect("Underground depot", Command<Commands::BuildRailDepot>::Do(DEMO_FLAGS, s.At(9, 1, 2), s.rt, DiagDirection::NW));
+		Expect("Waypoint underground", Command<Commands::BuildRailWaypoint>::Do(DEMO_FLAGS, s.At(-11, 0, 2), Axis::X, 1, 1, STAT_CLASS_WAYP, 0, NEW_STATION, true));
+
+		/* The tunnel that crosses the main line gets its own train. */
+		Expect("Depot at the end of the crossing tunnel", Command<Commands::BuildRailDepot>::Do(DEMO_FLAGS, s.At(-9, -7, 1), s.rt, DiagDirection::SE));
+		StationID a = s.Stop(-9, -6, 1, 1, 4, Axis::Y);
+		StationID b = s.Stop(-9, 3, 1, 1, 4, Axis::Y);
+		ExpectTrue("Stations in the crossing tunnel", a != StationID::Invalid() && b != StationID::Invalid());
+		if (a != StationID::Invalid() && b != StationID::Invalid()) DemoTrain(s.At(-9, -7, 1), {b, a});
+	} else if (argv[1] == "station") {
+		/* Extend, shrink and share a station. */
+		Station *st = Station::GetByTile(s.At(-2, 0, 2));
+		const StationID id = st->index;
+		Expect("Extra platform", Command<Commands::BuildRailStation>::Do(DEMO_FLAGS, s.At(-2, 2, 2), s.rt, Axis::X, 1, 4, STAT_CLASS_DFLT, 0, StationID::Invalid(), false));
+		ExpectTrue("It joined", GetStationIndex(s.At(-2, 2, 2)) == id && st->train_station.h == 3 && st->spread.h == 3);
+		Expect("Platforms on two levels", Command<Commands::BuildRailStation>::Do(DEMO_FLAGS, s.At(-2, 3, 3), s.rt, Axis::X, 1, 4, STAT_CLASS_DFLT, 0, id, true), false);
+		Expect("Remove one end of it", Command<Commands::RemoveFromRailStation>::Do(clear, s.At(1, 2, 2), s.At(1, 2, 2), false));
+		Expect("Remove the rest of it", Command<Commands::RemoveFromRailStation>::Do(clear, s.At(-2, 2, 2), s.At(0, 2, 2), false));
+		ExpectTrue("It shrank", st->train_station.h == 2 && st->spread.h == 2 && !IsLayerTile(st->spread.tile));
+	} else if (argv[1] == "electric") {
+		RailType electric = GetRailTypeByLabel(RAILTYPE_LABEL_ELECTRIC);
+		Expect("Convert the main line", Command<Commands::ConvertRail>::Do(DEMO_FLAGS, s.At(13, 1, 2), s.At(-13, 0, 2), electric, false));
+		Expect("Convert a ramp", Command<Commands::ConvertRail>::Do(DEMO_FLAGS, s.At(-14, 0, 2), s.At(-14, 0, 2), electric, false));
+		ExpectTrue("It is electric", GetRailType(s.At(-8, 0, 2)) == electric && GetRailType(s.At(-14, 0, 2)) == electric);
+		ExpectTrue("The ramp still goes up", IsLayerRamp(s.At(-14, 0, 2)));
+	} else if (argv[1] == "rebuild") {
+		/* Take pieces out and put them back, whether or not trains are coming. */
+		const TileIndex piece = s.At(-8, 0, 2);
+		const RailType rt = GetRailType(piece);
+		CommandCost ret = Command<Commands::RemoveRail>::Do(clear, piece, Track::X);
+		ExpectTrue("Remove a piece of the main line (or a train is there)", ret.Succeeded() || ret.GetErrorMessage() == STR_ERROR_TRAIN_IN_THE_WAY);
+		if (ret.Succeeded()) {
+			ExpectTrue("It is gone", IsLayerTileEmpty(piece));
+			Expect("Put it back", Command<Commands::BuildRail>::Do(DEMO_FLAGS, piece, rt, Track::X, true));
+		}
+		/* The dynamite tool on the surface has to take away the ramp. */
+		ret = Command<Commands::LandscapeClear>::Do(clear, s.At(15, 0));
+		ExpectTrue("Blow up a ramp from above (or a train is there)", ret.Succeeded() || ret.GetErrorMessage() == STR_ERROR_TRAIN_IN_THE_WAY);
+		if (ret.Succeeded()) {
+			ExpectTrue("The ramp is gone", GetSurfaceRamp(s.At(15, 0)) == INVALID_TILE && IsLayerTileEmpty(s.At(15, 0, 1)));
+			s.Ramp(15, 0, 1, DiagDirection::SW);
+			ExpectTrue("The ramp is back", GetSurfaceRamp(s.At(15, 0)) == s.At(15, 0, 1));
+		}
+	} else if (argv[1] == "bankrupt") {
+		/* Nothing may be left when the company disappears. */
+		_current_company = OWNER_DEITY;
+		Expect("Delete the company", Command<Commands::CompanyControl>::Do(DoCommandFlag::Execute, CompanyCtrlAction::Delete, _demo_company, CompanyRemoveReason::Bankrupt, ClientID::Invalid));
+		uint left = 0;
+		for (TileIndex t : Map::IterateLayers()) {
+			if (!IsTileType(t, TileType::Clear)) left++;
+		}
+		ExpectTrue(fmt::format("Layers are empty ({} left)", left), left == 0);
+	}
+	IConsolePrint(CC_INFO, "Test {} done with {} failures", argv[1], _test_failures);
+	return true;
+}
+
 /** Show where the trains are and how the stations are doing. @copydoc IConsoleCmdProc */
 static bool ConLayerStatus(std::span<std::string_view> argv)
 {
@@ -292,5 +419,6 @@ void RegisterLayerConsoleCommands()
 {
 	IConsole::CmdRegister("layer", ConLayer);
 	IConsole::CmdRegister("layer_demo", ConLayerDemo);
+	IConsole::CmdRegister("layer_test", ConLayerTest);
 	IConsole::CmdRegister("layer_status", ConLayerStatus);
 }

@@ -20,6 +20,7 @@
 #define LAYER_MAP_H
 
 #include "tile_map.h"
+#include "tilearea_type.h"
 #include "command_type.h"
 
 /**
@@ -72,6 +73,9 @@ bool IsLayerTileExposed(TileIndex tile);
 CommandCost CheckLayerClearance(TileIndex tile);
 CommandCost CheckLayersForNewSurface(TileIndex surface, int z_min, int z_max);
 Money GetLayerBuildCost(TileIndex tile);
+TileArea SurfaceArea(TileArea area);
+bool IsLayerDeckAbove(TileIndex surface);
+bool IsLayerTileInWay(TileIndex surface, int z);
 
 /** Height of the plane that is shown and built on, or #LAYER_VIEW_OFF for the ordinary view. Local to each client. */
 extern int _layer_view;

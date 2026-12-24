@@ -44,6 +44,8 @@
 #include "table/strings.h"
 #include "table/object_land.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 ObjectPool _object_pool("Object");
@@ -316,6 +318,7 @@ CommandCost CmdBuildObject(DoCommandFlags flags, TileIndex tile, ObjectType type
 
 	/* Finally do a check for bridges. */
 	for (TileIndex t : ta) {
+		if (IsLayerDeckAbove(t)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
 		if (IsBridgeAbove(t)) {
 			if (!spec->flags.Test(ObjectFlag::AllowUnderBridge)) return CommandCost(STR_ERROR_MUST_DEMOLISH_BRIDGE_FIRST);
 

@@ -995,8 +995,9 @@ bool AfterLoadGame()
 
 			default: break;
 		}
-	}	for (BaseStation *bst : BaseStation::Iterate()) {
-		if (IsLayerTile(bst->train_station.tile)) bst->spread.Add(bst->train_station);
+	}
+	for (BaseStation *bst : BaseStation::Iterate()) {
+		if (IsLayerTile(bst->train_station.tile)) bst->spread.Add(SurfaceArea(bst->train_station));
 	}
 
 

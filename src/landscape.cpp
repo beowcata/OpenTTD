@@ -727,6 +727,8 @@ CommandCost CmdLandscapeClear(DoCommandFlags flags, TileIndex tile)
 	CommandCost cost(ExpensesType::Construction);
 
 	if (IsLayerTile(tile) && IsTileType(tile, TileType::Clear)) {
+		if (!flags.Test(DoCommandFlag::Auto)) return cost; // Somebody wants to clear, not to build.
+
 		/* There is nothing to clear, but whoever wants to build here has to dig a hole or put up supports. */
 		CommandCost ret = CheckLayerClearance(tile);
 		if (ret.Failed()) return ret;
@@ -799,7 +801,7 @@ CommandCost CmdLandscapeClear(DoCommandFlags flags, TileIndex tile)
  */
 std::tuple<CommandCost, Money> CmdClearArea(DoCommandFlags flags, TileIndex tile, TileIndex start_tile, bool diagonal)
 {
-	if (start_tile >= Map::Size()) return { CMD_ERROR, 0 };
+	if (start_tile >= Map::TotalSize()) return { CMD_ERROR, 0 };
 
 	Money money = GetAvailableMoneyForCommand();
 	CommandCost cost(ExpensesType::Construction);

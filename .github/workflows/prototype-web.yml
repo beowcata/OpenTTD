@@ -1,0 +1,74 @@
+name: Prototype (web version)
+
+on:
+  push:
+    branches:
+    - underground-prototype
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web version
+
+    runs-on: ubuntu-latest
+    container:
+      # Keep this the same as in ci-emscripten.yml.
+      image: emscripten/emsdk:6.0.1
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Name branch
+      run: |
+        git config --global --add safe.directory ${GITHUB_WORKSPACE}
+
+    - name: Setup cache
+      uses: actions/cache@v6
+      with:
+        path: /emsdk/upstream/emscripten/cache
+        key: 6.0.1-${{ runner.os }}
+
+    - name: Add liblzma support
+      run: |
+        cp ${GITHUB_WORKSPACE}/os/emscripten/ports/liblzma.py /emsdk/upstream/emscripten/tools/ports/contrib/
+
+    - name: Build (host tools)
+      run: |
+        cmake -S . -B build-host -DOPTION_TOOLS_ONLY=ON
+        cmake --build build-host -j $(nproc) --target tools
+
+    - name: Add the graphics and the challenge script
+      run: |
+        mkdir -p build/baseset
+        curl -fL https://cdn.openttd.org/opengfx-releases/8.0/opengfx-8.0-all.zip -o opengfx.zip
+        python3 -c "import zipfile; z = zipfile.ZipFile('opengfx.zip'); [z.extract(n, 'build/baseset') for n in z.namelist() if n.endswith('.tar')]"
+        find build/baseset -name '*.tar'
+        tar cf bin/game/Tycoon_Challenges-1.tar -C prototype Tycoon_Challenges
+
+    - name: Build
+      run: |
+        emcmake cmake -S . -B build -DHOST_BINARY_DIR=${GITHUB_WORKSPACE}/build-host -DCMAKE_BUILD_TYPE=Release
+        cmake --build build -j $(nproc) --target openttd
+
+    - name: Publish
+      run: |
+        mkdir public
+        cp build/openttd.data build/openttd.html build/openttd.js build/openttd.wasm public/
+        cp prototype/web/index.html public/
+        touch public/.nojekyll
+        cd public
+        git init -q -b gh-pages
+        git config --global --add safe.directory "$PWD"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add -A
+        git commit -q -m "Web version of ${GITHUB_SHA}"
+        git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

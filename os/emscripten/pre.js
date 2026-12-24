@@ -1,4 +1,8 @@
 Module.arguments.push('-mnull', '-snull', '-vsdl');
+
+/* With "?demo" in the address, start straight away on a map where the demonstration railway fits. */
+var layer_demo = typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo');
+if (layer_demo) Module.arguments.push('-x', '-c', '/demo/openttd.cfg', '-g', '-G', '5');
 Module['websocket'] = { url: function(host, port, proto) {
     /* openttd.org hosts a WebSocket proxy for the content service. */
     if (host == "content.openttd.org" && port == 3978 && proto == "tcp") {
@@ -21,6 +25,21 @@ Module['websocket'] = { url: function(host, port, proto) {
 } };
 
 Module.preRun.push(function() {
+    if (layer_demo) {
+        FS.mkdirTree('/demo/scripts');
+        FS.writeFile('/demo/openttd.cfg', [
+            '[misc]', 'language = english.lng',
+            '[game_creation]', 'map_x = 7', 'map_y = 7', 'starting_year = 1980',
+            '[difficulty]', 'max_no_competitors = 0', 'terrain_type = 0', 'quantity_sea_lakes = 0', 'number_towns = 1',
+            'disasters = false', 'vehicle_breakdowns = 0', 'infinite_money = true',
+            '[economy]', 'inflation = false', 'larger_towns = 0', 'initial_city_size = 2',
+            '[gui]', 'autosave_interval = 0',
+            '[news_display]', 'arrival_player = off', 'new_vehicles = off', ''
+        ].join('\n'));
+        FS.writeFile('/demo/scripts/game_start.scr', 'schedule on-next-calendar-month scripts/demo.scr\n');
+        FS.writeFile('/demo/scripts/demo.scr', 'layer_demo\n');
+    }
+
     personal_dir = '/home/web_user/.openttd';
     content_download_dir = personal_dir + '/content_download'
 

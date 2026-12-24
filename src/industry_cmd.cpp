@@ -58,6 +58,8 @@
 #include "table/industry_land.h"
 #include "table/build_industry.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 IndustryPool _industry_pool("Industry");
@@ -1494,7 +1496,7 @@ static CommandCost CheckIfIndustryTilesAreFree(TileIndex tile, const IndustryTil
 		} else {
 			CommandCost ret = EnsureNoVehicleOnGround(cur_tile);
 			if (ret.Failed()) return ret;
-			if (IsBridgeAbove(cur_tile)) return CommandCost(STR_ERROR_SITE_UNSUITABLE);
+			if (IsBridgeAbove(cur_tile) || IsLayerDeckAbove(cur_tile)) return CommandCost(STR_ERROR_SITE_UNSUITABLE);
 
 			const IndustryTileSpec *its = GetIndustryTileSpec(gfx);
 

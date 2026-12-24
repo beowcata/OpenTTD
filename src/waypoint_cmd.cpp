@@ -37,6 +37,8 @@
 
 #include "table/strings.h"
 
+#include "layer_map.h"
+
 #include "safeguards.h"
 
 /**
@@ -297,7 +299,7 @@ CommandCost CmdBuildRailWaypoint(DoCommandFlags flags, TileIndex start_tile, Axi
 		}
 		wp->owner = GetTileOwner(start_tile);
 
-		wp->spread.Add(new_location);
+		wp->spread.Add(SurfaceArea(new_location));
 		wp->train_station.Add(new_location);
 
 		if (specindex.has_value()) AssignSpecToStation(spec, wp, *specindex);

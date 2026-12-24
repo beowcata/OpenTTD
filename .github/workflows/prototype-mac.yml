@@ -4,6 +4,9 @@ on:
   push:
     branches:
     - underground-prototype
+    paths:
+    # Macs are scarce at GitHub: only build when asked to by changing this file.
+    - .github/workflows/prototype-mac.yml
   workflow_dispatch:
 
 permissions:
