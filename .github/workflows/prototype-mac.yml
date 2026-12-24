@@ -17,13 +17,14 @@ jobs:
   mac:
     name: Mac app (${{ matrix.runner }})
 
-    # Both make the same app for both kinds of Mac. Each tests it on its own kind.
+    # All of these make the same app, for both kinds of Mac. GitHub is often short of Macs, so take whichever is free.
     strategy:
       fail-fast: false
       matrix:
         runner:
-        - macos-latest
-        - macos-15-intel
+        - macos-14
+        - macos-15
+        - macos-26
 
     runs-on: ${{ matrix.runner }}
     env:
